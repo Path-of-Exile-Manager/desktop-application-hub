@@ -206,7 +206,7 @@ function NotReady({ state }: { state: BossesInfoState }) {
         CloudDownload,
         "Обновите набор данных",
         "В текущем наборе данных ещё нет таблицы боссов. Новый набор скачивается сам — или проверьте сейчас.",
-        <Button icon={RefreshCw} onClick={checkDatasetNow}>
+        <Button icon={RefreshCw} onClick={() => checkDatasetNow()}>
           Проверить сейчас
         </Button>,
       );

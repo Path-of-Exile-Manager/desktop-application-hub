@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager, UriSchemeContext, UriSchemeResponder};
 
 use crate::api::Api;
 use crate::dataset::{sha256_hex, DatasetService};
+use crate::poe2::dataset::Poe2DatasetService;
 use crate::paths::{write_atomic, AppPaths};
 
 pub const SCHEME: &str = "pmicon";
@@ -39,19 +40,30 @@ fn serve(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
         return image(bytes);
     }
 
-    let Some(icons) = app.state::<DatasetService>().icons() else {
-        return status(StatusCode::NOT_FOUND);
-    };
-    let url = format!("{}{sha}.{}", icons.base_url, icons.extension);
-    let api = app.state::<Arc<Api>>().inner().clone();
-    match api.download(&url, TIMEOUT) {
-        Ok(bytes) if sha256_hex(&bytes) == sha => {
-            let _ = fs::create_dir_all(&dir).and_then(|_| write_atomic(&file, &bytes));
-            image(bytes)
-        }
-        Ok(_) => status(StatusCode::BAD_GATEWAY),
-        Err(_) => status(StatusCode::NOT_FOUND),
+    // Иконки обеих игр лежат по одному адресу (по содержимому), но наборы скачаны в разное
+    // время: пробуем адрес из набора PoE1, затем из набора PoE2, если он другой.
+    let poe2 = app.try_state::<Poe2DatasetService>().and_then(|s| s.catalog()).map(|c| c.manifest.icons.clone());
+    let mut bases = app.state::<DatasetService>().icons().into_iter().collect::<Vec<_>>();
+    if let Some(poe2) = poe2.filter(|p| !bases.iter().any(|b| b.base_url == p.base_url)) {
+        bases.push(poe2);
     }
+    if bases.is_empty() {
+        return status(StatusCode::NOT_FOUND);
+    }
+    let api = app.state::<Arc<Api>>().inner().clone();
+    let mut answer = status(StatusCode::NOT_FOUND);
+    for icons in bases {
+        let url = format!("{}{sha}.{}", icons.base_url, icons.extension);
+        match api.download(&url, TIMEOUT) {
+            Ok(bytes) if sha256_hex(&bytes) == sha => {
+                let _ = fs::create_dir_all(&dir).and_then(|_| write_atomic(&file, &bytes));
+                return image(bytes);
+            }
+            Ok(_) => answer = status(StatusCode::BAD_GATEWAY),
+            Err(_) => {}
+        }
+    }
+    answer
 }
 
 fn image(bytes: Vec<u8>) -> Response<Vec<u8>> {

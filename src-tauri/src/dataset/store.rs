@@ -23,7 +23,12 @@ pub struct DatasetStore {
 
 impl DatasetStore {
     pub fn new(app_root: &Path) -> Self {
-        Self { root: app_root.join("datasets") }
+        Self::at(app_root.join("datasets"))
+    }
+
+    /// Наборы в своей папке: у PoE2 — `poe2\datasets`.
+    pub fn at(root: PathBuf) -> Self {
+        Self { root }
     }
 
     pub fn current_id(&self) -> Option<String> {

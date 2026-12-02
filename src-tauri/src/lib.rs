@@ -30,6 +30,7 @@ mod leagues;
 mod market;
 mod overlay;
 mod paths;
+mod poe2;
 mod pob;
 mod pob_stage;
 mod prices;
@@ -99,6 +100,7 @@ pub fn run() {
             let handle = app.handle().clone();
             app.manage(Arc::new(api::Api::new(device_id, move || handle.state::<server::ServerWatcher>().current_url())));
             dataset::start(app.handle(), &app_root);
+            poe2::dataset::start(app.handle(), &app_root);
             leagues::start(app.handle(), &app_root);
             prices::start(app.handle(), &app_root);
             clusters::start(app.handle(), &app_root);
@@ -154,6 +156,9 @@ pub fn run() {
             dataset::catalog_map_search,
             dataset::catalog_ascendancies,
             dataset::catalog_bosses,
+            poe2::dataset::poe2_catalog_search,
+            poe2::dataset::poe2_catalog_item,
+            poe2::dataset::poe2_catalog_by_trade_ids,
             trade::stats::trade_stats_lookup,
             trade::query::trade_query,
             economy::economy_overview,

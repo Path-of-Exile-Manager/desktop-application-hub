@@ -6,16 +6,20 @@ import { create } from "zustand";
 import { Button, EmptyState, type StatusItem } from "@/design-system";
 import type { CatalogItem } from "@/generated/CatalogItem";
 import type { DatasetStatus } from "@/generated/DatasetStatus";
+import type { Game } from "@/generated/Game";
+import type { Poe2CatalogItem } from "@/generated/Poe2CatalogItem";
+import { useCurrentGame } from "./current-game";
 import { formatCheckedAt } from "./server";
 import { inTauri } from "./window";
 
 // Справочник предметов (набор данных). Загрузку, кэш и проверку ведёт ядро (src-tauri/src/dataset),
 // интерфейс получает состояние событием `dataset-status`. Типы — из Rust, `pnpm gen:types`.
 
-export type { CatalogItem, DatasetStatus };
+export type { CatalogItem, DatasetStatus, Poe2CatalogItem };
 
 /** Для предпросмотра в браузере (`pnpm dev` без Tauri). */
 const DEMO_STATUS: DatasetStatus = {
+  game: "poe1",
   state: "ready",
   syncing: false,
   datasetId: "демо",
@@ -26,22 +30,31 @@ const DEMO_STATUS: DatasetStatus = {
   error: null,
 };
 
+/** Набор PoE1: его читают все модули PoE1. */
 export const useDataset = create<{ status: DatasetStatus | null }>(() => ({ status: null }));
 
-/** Подписка на состояние набора от ядра. Ставится один раз в корне приложения. */
+/** Набор PoE2 (`/v1/poe2/bootstrap`): свой справочник, событие то же, с `game: "poe2"`. */
+export const usePoe2Dataset = create<{ status: DatasetStatus | null }>(() => ({ status: null }));
+
+const storeOf = (game: Game) => (game === "poe2" ? usePoe2Dataset : useDataset);
+
+/** Подписка на состояние наборов обеих игр от ядра. Ставится один раз в корне приложения. */
 export function useDatasetStatusSync() {
   useEffect(() => {
     if (!inTauri) {
       useDataset.setState({ status: DEMO_STATUS });
+      usePoe2Dataset.setState({ status: { ...DEMO_STATUS, game: "poe2" } });
       return;
     }
     let unlisten: (() => void) | undefined;
     let disposed = false;
-    listen<DatasetStatus>("dataset-status", (e) => useDataset.setState({ status: e.payload })).then((fn) => {
+    listen<DatasetStatus>("dataset-status", (e) => storeOf(e.payload.game).setState({ status: e.payload })).then((fn) => {
       if (disposed) fn();
       else unlisten = fn;
     });
-    invoke<DatasetStatus>("dataset_status").then((status) => useDataset.setState({ status }));
+    for (const game of ["poe1", "poe2"] as const) {
+      invoke<DatasetStatus>("dataset_status", { game }).then((status) => storeOf(game).setState({ status }));
+    }
     return () => {
       disposed = true;
       unlisten?.();
@@ -49,8 +62,22 @@ export function useDatasetStatusSync() {
   }, []);
 }
 
-export function checkDatasetNow() {
-  if (inTauri) void invoke("dataset_check_now");
+/** Состояние набора текущей игры — для строки статусов. */
+export function useCurrentDatasetStatus(): DatasetStatus | null {
+  const game = useCurrentGame();
+  const poe1 = useDataset((d) => d.status);
+  const poe2 = usePoe2Dataset((d) => d.status);
+  return game === "poe2" ? poe2 : poe1;
+}
+
+export function checkDatasetNow(game: Game = "poe1") {
+  if (inTauri) void invoke("dataset_check_now", { game });
+}
+
+/** Поиск по справочнику PoE2. Пусто, пока справочника нет. */
+export function searchPoe2Catalog(query: string, limit = 20): Promise<Poe2CatalogItem[]> {
+  if (!inTauri || !query.trim()) return Promise.resolve([]);
+  return invoke<Poe2CatalogItem[]>("poe2_catalog_search", { query, limit });
 }
 
 /** Адрес иконки по её sha256: ядро отдаёт из кэша или скачивает (src-tauri/src/icons.rs). */
@@ -66,7 +93,7 @@ export function searchCatalog(query: string, limit = 20): Promise<CatalogItem[]>
 }
 
 /** Название для показа: русское, если есть (клиент игры у пользователя русский), иначе английское. */
-export function itemName(item: CatalogItem): string {
+export function itemName(item: Pick<CatalogItem, "name">): string {
   return item.name.ru ?? item.name.en;
 }
 
@@ -116,15 +143,15 @@ function Details({ title, lines, action }: { title: string; lines: string[]; act
   );
 }
 
-const retry = (
-  <Button variant="secondary" onClick={checkDatasetNow} className="h-7 text-label">
-    Проверить сейчас
-  </Button>
-);
-
-/** Элемент строки статусов «Справочник». */
+/** Элемент строки статусов «Справочник» — набора той игры, что выбрана в шапке. */
 export function datasetStatusItem(s: DatasetStatus | null): StatusItem {
   const base = { id: "dataset" };
+  const game = s?.game ?? "poe1";
+  const retry = (
+    <Button variant="secondary" onClick={() => checkDatasetNow(game)} className="h-7 text-label">
+      Проверить сейчас
+    </Button>
+  );
   if (!s || s.state === "loading")
     return { ...base, status: "info", icon: BookOpen, label: "Загрузка справочника…", details: <Details title="Скачиваем справочник предметов" lines={["Первый запуск: это займёт несколько секунд."]} /> };
 
@@ -163,7 +190,7 @@ export function NeedConnection({ status }: { status: DatasetStatus }) {
       icon={CloudOff}
       title="Нужно подключение к интернету"
       action={
-        <Button variant="primary" icon={RefreshCw} onClick={checkDatasetNow} disabled={status.syncing}>
+        <Button variant="primary" icon={RefreshCw} onClick={() => checkDatasetNow(status.game)} disabled={status.syncing}>
           {status.syncing ? "Проверяем…" : "Попробовать снова"}
         </Button>
       }

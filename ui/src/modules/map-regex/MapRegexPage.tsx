@@ -296,7 +296,7 @@ function NotReady({ state }: { state: { status: "loading" | "missing" | "unavail
         CloudDownload,
         "Нужен свежий набор данных",
         "В текущем наборе данных ещё нет модов карт. Новый набор скачивается сам — или проверьте сейчас.",
-        <Button icon={RefreshCw} onClick={checkDatasetNow}>
+        <Button icon={RefreshCw} onClick={() => checkDatasetNow()}>
           Проверить сейчас
         </Button>,
       );

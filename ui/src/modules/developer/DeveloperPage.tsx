@@ -28,7 +28,17 @@ import { appraiseClipboard, appraiseText, SAMPLE_ITEMS, useAppraisal } from "@/a
 import { useCurrentLeague, useLeagues } from "@/app/leagues";
 import { deleteRecord, listRecords, putRecord, sortKeyBetween, SYNC_STATE_LABEL, syncNow, useSync, type SyncCollection } from "@/app/sync";
 import { formatAge, isFresh, priceHistory, priceVariants, refreshPrices, toDivine, usePrices, type HistoryRange, type Price as LeaguePrice, type PriceHistory } from "@/app/prices";
-import { checkDatasetNow, iconUrl, itemName, searchCatalog, useDataset, type CatalogItem } from "@/app/dataset";
+import {
+  checkDatasetNow,
+  iconUrl,
+  itemName,
+  searchCatalog,
+  searchPoe2Catalog,
+  useCurrentDatasetStatus,
+  type CatalogItem,
+  type Poe2CatalogItem,
+} from "@/app/dataset";
+import { useCurrentGame } from "@/app/current-game";
 import { appInfo, describeApiError, probeApi, type AppInfo, type ProbeMethod, type ProbeResult } from "@/app/api";
 import { useShell, type Sim, type SimTarget } from "@/app/store";
 import { useGame } from "@/app/game";
@@ -944,28 +954,29 @@ function PricesProbe() {
   );
 }
 
-/** Справочник: состояние набора данных (ядро, `dataset-status`) и поиск по нему с иконками. */
+/** Справочник текущей игры: состояние набора данных (ядро, `dataset-status`) и поиск по нему с иконками. */
 function CatalogProbe() {
-  const status = useDataset((d) => d.status);
+  const game = useCurrentGame();
+  const status = useCurrentDatasetStatus();
   const [query, setQuery] = useState("Божественная сфера");
-  const [items, setItems] = useState<CatalogItem[]>([]);
+  const [items, setItems] = useState<(CatalogItem | Poe2CatalogItem)[]>([]);
 
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {
-      searchCatalog(query, 30).then((found) => !cancelled && setItems(found));
+      (game === "poe2" ? searchPoe2Catalog(query, 30) : searchCatalog(query, 30)).then((found) => !cancelled && setItems(found));
     }, 150);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, status?.datasetId]);
+  }, [query, game, status?.datasetId]);
 
   return (
     <div className="grid min-h-0 flex-1 grid-cols-3 items-start gap-4">
       <Card className="min-w-0">
         <CardHeader
-          title="Набор данных"
+          title={game === "poe2" ? "Набор данных PoE 2" : "Набор данных"}
           aside={status && <StatusBadge status={status.state === "ready" ? (status.error ? "warning" : "success") : status.state === "missing" ? "danger" : "info"}>{status.state}</StatusBadge>}
         />
         <CardSection>
@@ -981,7 +992,7 @@ function CatalogProbe() {
           </dl>
         </CardSection>
         <CardSection>
-          <Button icon={RefreshCw} onClick={checkDatasetNow} disabled={!inTauri || status?.syncing}>
+          <Button icon={RefreshCw} onClick={() => checkDatasetNow(game)} disabled={!inTauri || status?.syncing}>
             {status?.syncing ? "Проверяем…" : "Проверить сейчас"}
           </Button>
         </CardSection>

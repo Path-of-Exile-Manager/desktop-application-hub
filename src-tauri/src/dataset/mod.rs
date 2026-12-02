@@ -13,6 +13,9 @@ mod catalog;
 pub mod model;
 mod store;
 
+pub use catalog::{has_file, parse_item_mods, parse_trade_stats, ItemModsIndex, TradeStatsIndex, ITEM_MODS_FILE as ITEM_MODS, TRADE_STATS_FILE as TRADE_STATS};
+pub use store::DatasetStore;
+
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -26,12 +29,14 @@ use ts_rs::TS;
 use crate::api::{Api, ApiCode, Call, Reply};
 pub use catalog::{normalize, Catalog};
 use catalog::{
-    has_file, parse_ascendancies, parse_bosses, parse_crafting, parse_item_mods, parse_map_search, parse_trade_stats, ASCENDANCIES_FILE, BOSSES_FILE, CRAFTING_FILE,
-    ITEM_MODS_FILE, MAP_SEARCH_FILE, TRADE_STATS_FILE,
+    parse_ascendancies, parse_bosses, parse_crafting, parse_map_search, ASCENDANCIES_FILE, BOSSES_FILE, CRAFTING_FILE, ITEM_MODS_FILE, MAP_SEARCH_FILE,
+    TRADE_STATS_FILE,
 };
-use model::{Ascendancy, Bootstrap, CatalogItem, ItemClass, ManifestCounts, ManifestIcons, MapSearch, SCHEMA_VERSION};
+use model::{Ascendancy, Bootstrap, CatalogItem, ItemClass, Manifest, ManifestCounts, ManifestIcons, MapSearch, SCHEMA_VERSION};
 pub use store::sha256_hex;
-use store::{verify, DatasetStore};
+use store::verify;
+
+use crate::game::Game;
 
 pub const EVENT: &str = "dataset-status";
 pub const EVENT_UPDATED: &str = "dataset-updated";
@@ -66,6 +71,8 @@ pub enum DatasetSource {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct DatasetStatus {
+    /// Чей набор: у PoE2 свой (`crate::poe2::dataset`), событие одно на обе игры.
+    pub game: Game,
     pub state: DatasetState,
     /// Идёт проверка или загрузка.
     pub syncing: bool,
@@ -113,6 +120,7 @@ impl DatasetService {
 pub fn start(app: &AppHandle, app_root: &Path) {
     let (tx, rx) = mpsc::channel();
     let status = DatasetStatus {
+        game: Game::Poe1,
         state: DatasetState::Loading,
         syncing: false,
         dataset_id: None,
@@ -188,9 +196,13 @@ fn set_catalog(service: &DatasetService, catalog: Catalog, source: DatasetSource
     inner.catalog = Some(Arc::new(catalog));
 }
 
-/// Одна проверка: `Ok(Some)` — скачан и поставлен новый набор, `Ok(None)` — текущий актуален.
-fn sync(api: &Api, store: &DatasetStore, current: Option<&str>) -> Result<Option<Catalog>, String> {
-    let manifest = match api.send::<Bootstrap>(Call::get("/v1/bootstrap")) {
+/// Скачанные и проверенные файлы набора: имя → байты.
+pub type DownloadedFiles = Vec<(String, Vec<u8>)>;
+
+/// Манифест из `bootstrap` (`/v1/bootstrap` или `/v1/poe2/bootstrap`) и, если набор не текущий,
+/// все его файлы, проверенные по sha256 и размеру. `Ok(None)` — текущий набор актуален.
+pub fn download(api: &Api, bootstrap: &str, current: Option<&str>) -> Result<Option<(Manifest, DownloadedFiles)>, String> {
+    let manifest = match api.send::<Bootstrap>(Call::get(bootstrap)) {
         Ok(Reply::Fresh { value, .. }) => value.dataset,
         Ok(Reply::NotModified { .. }) => return Ok(None),
         Err(e) if e.has(ApiCode::DatasetNotFound) => return Err("сервер ещё не опубликовал ни одного набора данных".into()),
@@ -209,8 +221,19 @@ fn sync(api: &Api, store: &DatasetStore, current: Option<&str>) -> Result<Option
         verify(&file.name, &bytes, file.size, &file.sha256)?;
         files.push((file.name.clone(), bytes));
     }
+    Ok(Some((manifest, files)))
+}
+
+/// Файл скачанного набора по имени.
+pub fn file_of<'a>(files: &'a DownloadedFiles, name: &str) -> Result<&'a [u8], String> {
+    files.iter().find(|(n, _)| n == name).map(|(_, b)| b.as_slice()).ok_or_else(|| format!("в наборе нет {name}"))
+}
+
+/// Одна проверка: `Ok(Some)` — скачан и поставлен новый набор, `Ok(None)` — текущий актуален.
+fn sync(api: &Api, store: &DatasetStore, current: Option<&str>) -> Result<Option<Catalog>, String> {
+    let Some((manifest, files)) = download(api, "/v1/bootstrap", current)? else { return Ok(None) };
     // Разбираем до установки: битый JSON не должен стать текущим набором.
-    let file = |name: &str| files.iter().find(|(n, _)| n == name).map(|(_, b)| b.as_slice()).ok_or_else(|| format!("в наборе нет {name}"));
+    let file = |name: &str| file_of(&files, name);
     let items: Vec<CatalogItem> = serde_json::from_slice(file("items.json")?).map_err(|e| format!("items.json не разобран: {e}"))?;
     let classes: Vec<ItemClass> = serde_json::from_slice(file("classes.json")?).map_err(|e| format!("classes.json не разобран: {e}"))?;
     // Необязательный файл: не разобран — набор всё равно ставим, ошибку увидит вкладка.
@@ -233,16 +256,22 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// `invoke("dataset_status")`.
+/// `invoke("dataset_status", { game })`; без `game` — PoE1.
 #[tauri::command]
-pub fn dataset_status(service: State<DatasetService>) -> DatasetStatus {
-    service.status()
+pub fn dataset_status(service: State<DatasetService>, poe2: State<crate::poe2::dataset::Poe2DatasetService>, game: Option<Game>) -> DatasetStatus {
+    match game.unwrap_or(Game::Poe1) {
+        Game::Poe1 => service.status(),
+        Game::Poe2 => poe2.status(),
+    }
 }
 
-/// Проверить набор сейчас.
+/// Проверить набор игры сейчас; без `game` — PoE1.
 #[tauri::command]
-pub fn dataset_check_now(service: State<DatasetService>) {
-    service.wake();
+pub fn dataset_check_now(service: State<DatasetService>, poe2: State<crate::poe2::dataset::Poe2DatasetService>, game: Option<Game>) {
+    match game.unwrap_or(Game::Poe1) {
+        Game::Poe1 => service.wake(),
+        Game::Poe2 => poe2.wake(),
+    }
 }
 
 /// Поиск по справочнику (русские и английские названия). Пусто, пока справочника нет.

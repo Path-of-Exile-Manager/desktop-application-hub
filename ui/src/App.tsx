@@ -28,7 +28,7 @@ import { extensionStatusItem, useExtensionStatus, useExtensionStatusSync } from 
 import { useDiscordStatusSync } from "@/app/discord";
 import { useMarketSync } from "@/app/market";
 import { useBuildPriceEventsSync } from "@/app/build-tracking";
-import { datasetStatusItem, NeedConnection, useDataset, useDatasetStatusSync } from "@/app/dataset";
+import { datasetStatusItem, NeedConnection, useCurrentDatasetStatus, useDatasetStatusSync } from "@/app/dataset";
 import { LeaguePicker, useLeaguesStatusSync } from "@/app/leagues";
 import { GameSwitch, useGameAutoSwitch } from "@/app/current-game";
 import { useCaptureSync } from "@/app/appraise";
@@ -86,7 +86,8 @@ export default function App() {
   const game = useGameStatus();
   const server = useServerStatus();
   const extension = useExtensionStatus();
-  const dataset = useDataset((d) => d.status);
+  // Справочник той игры, что выбрана в шапке: PoE2 без набора не должна закрывать модули PoE1 и наоборот.
+  const dataset = useCurrentDatasetStatus();
   // Без справочника модули работать не могут; настройки и режим разработки — могут (там чинят адрес сервера).
   const needConnection = dataset?.state === "missing" && active.id !== DEVELOPER_MODULE_ID && active.id !== "settings";
 

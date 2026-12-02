@@ -218,6 +218,9 @@ fn watch(app: AppHandle, wake: Receiver<()>) {
                     if let Some(dataset) = app.try_state::<crate::dataset::DatasetService>() {
                         dataset.wake();
                     }
+                    if let Some(dataset) = app.try_state::<crate::poe2::dataset::Poe2DatasetService>() {
+                        dataset.wake();
+                    }
                     if let Some(leagues) = app.try_state::<crate::leagues::LeaguesService>() {
                         leagues.wake();
                     }
