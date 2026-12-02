@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { Eye, Info, Plus, Trash2, TrendingDown, TrendingUp } from "lucide-react";
 import { Button, Card, CardHeader, CardSection, CURRENCY, cx, EmptyState, Input, ItemIcon, MarketPrice, Page, Select, toast, usePriceText } from "@/design-system";
-import { iconUrl, itemName, itemNameIn, queryLanguage, searchCatalog, type CatalogItem } from "@/app/dataset";
+import type { Game } from "@/generated/Game";
+import { useCurrentGame } from "@/app/current-game";
+import { iconUrl, itemName, itemNameIn, queryLanguage } from "@/app/dataset";
+import { catalogItem, isPoe1Item, searchGameCatalog, type GameItem } from "@/app/game-catalog";
 import { useCurrentLeague } from "@/app/leagues";
-import { formatAge, isFresh, priceVariants, usePrices, type Price as LeaguePrice } from "@/app/prices";
+import { baseCurrencyOf, formatAge, isFresh, priceVariants, useGamePrices, type Price as LeaguePrice } from "@/app/prices";
 import { usePriceHistoryIn } from "@/app/price-history";
 import { useAccount } from "@/app/account";
-import { addToWatchlist, findWatch, NOTE_MAX, removeFromWatchlist, setWatchNote, useWatchlist, variantLabel, type WatchEntry } from "@/app/watchlist";
+import { addToWatchlist, findWatch, NOTE_MAX, removeFromWatchlist, setWatchNote, useGameWatchlist, variantLabel, type WatchEntry } from "@/app/watchlist";
 import { inTauri } from "@/app/window";
 import { variantSpec } from "@/components/trade/spec";
 import { TradeButton } from "@/components/trade/TradeButton";
+import { Poe2ItemPriceDialog } from "@/modules/poe2/economy/Poe2ItemPriceDialog";
 import { WatchDetailsDialog } from "./WatchDetailsDialog";
 
 /** Значение «обычного» варианта в выпадающем списке: Radix Select не принимает пустую строку. */
@@ -27,37 +30,39 @@ function weekChange(series: { points: { v: number }[] }[]): number | null {
   return first > 0 ? (last - first) / first : null;
 }
 
-/** Добавление из справочника: поиск предмета, выбор варианта среди тех, у которых есть цена. */
-function AddFromCatalog() {
-  const entries = useWatchlist((w) => w.entries);
-  const prices = usePrices((p) => p.status?.newestUpdate);
+/** Добавление из справочника игры: поиск предмета, выбор варианта среди тех, у которых есть цена. */
+function AddFromCatalog({ game }: { game: Game }) {
+  const entries = useGameWatchlist(game);
+  const prices = useGamePrices(game, (s) => s?.newestUpdate);
   const text = usePriceText();
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<CatalogItem[]>([]);
-  const [item, setItem] = useState<CatalogItem | null>(null);
+  const [found, setFound] = useState<GameItem[]>([]);
+  const [item, setItem] = useState<GameItem | null>(null);
   const [variants, setVariants] = useState<LeaguePrice[]>([]);
   const [variant, setVariant] = useState(PLAIN);
   // Набрано по-английски — названия по-английски, по-русски — по-русски.
   const language = queryLanguage(query);
 
+  useEffect(() => setItem(null), [game]);
+
   useEffect(() => {
     if (!query.trim() || item) return setFound([]);
     let cancelled = false;
-    const timer = setTimeout(() => searchCatalog(query, 8).then((r) => !cancelled && setFound(r)), 150);
+    const timer = setTimeout(() => searchGameCatalog(query, 8, game).then((r) => !cancelled && setFound(r)), 150);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, item]);
+  }, [query, item, game]);
 
   useEffect(() => {
     if (!item) return setVariants([]);
-    priceVariants(item.id).then((list) => {
+    priceVariants(item.id, game).then((list) => {
       const sorted = list.sort((a, b) => a.variantKey.localeCompare(b.variantKey));
       setVariants(sorted);
       setVariant(sorted.some((v) => v.variantKey === "") || sorted.length === 0 ? PLAIN : sorted[0].variantKey);
     });
-  }, [item, prices]);
+  }, [item, prices, game]);
 
   const key = variant === PLAIN ? "" : variant;
   const already = item ? !!findWatch(entries, item.id, key) : false;
@@ -68,7 +73,7 @@ function AddFromCatalog() {
 
   return (
     <Card>
-      <CardHeader title="Добавить предмет" aside="или кнопкой в Price check" />
+      <CardHeader title="Добавить предмет" aside={game === "poe2" ? "или кнопкой в «Экономике»" : "или кнопкой в Price check"} />
       <CardSection className="flex flex-col gap-2">
         {item ? (
           <div className="flex flex-wrap items-center gap-3">
@@ -80,7 +85,7 @@ function AddFromCatalog() {
               icon={Plus}
               disabled={already}
               onClick={() =>
-                addToWatchlist(item.id, key).then(() => {
+                addToWatchlist(item.id, key, game).then(() => {
                   setItem(null);
                   setQuery("");
                 }, fail("Не добавлено"))
@@ -109,10 +114,11 @@ function AddFromCatalog() {
 }
 
 /** Строка списка: предмет, вариант, цена в текущей лиге, изменение за неделю, заметка. */
-function WatchRow({ entry }: { entry: WatchEntry }) {
-  const league = useCurrentLeague();
-  const prices = usePrices((p) => p.status);
-  const [item, setItem] = useState<CatalogItem | null | undefined>(undefined);
+function WatchRow({ entry, game }: { entry: WatchEntry; game: Game }) {
+  const league = useCurrentLeague(game);
+  const pricesLeague = useGamePrices(game, (s) => s?.league);
+  const pricesUpdate = useGamePrices(game, (s) => s?.newestUpdate);
+  const [item, setItem] = useState<GameItem | null | undefined>(undefined);
   const [price, setPrice] = useState<LeaguePrice | null | undefined>(undefined);
   const [note, setNote] = useState(entry.note ?? "");
 
@@ -120,18 +126,19 @@ function WatchRow({ entry }: { entry: WatchEntry }) {
 
   useEffect(() => {
     if (!inTauri) return;
-    invoke<CatalogItem | null>("catalog_item", { id: entry.itemId }).then(setItem);
-  }, [entry.itemId]);
+    catalogItem(entry.itemId, game).then(setItem);
+  }, [entry.itemId, game]);
 
   // Своя лига у записи — цены есть только для текущей лиги приложения.
   const otherLeague = entry.leagueId !== null && entry.leagueId !== league?.id;
   useEffect(() => {
     if (otherLeague) return setPrice(null);
-    priceVariants(entry.itemId).then((list) => setPrice(list.find((p) => p.variantKey === entry.variantKey) ?? null));
-  }, [entry.itemId, entry.variantKey, otherLeague, prices?.league, prices?.newestUpdate]);
+    priceVariants(entry.itemId, game).then((list) => setPrice(list.find((p) => p.variantKey === entry.variantKey) ?? null));
+  }, [entry.itemId, entry.variantKey, otherLeague, pricesLeague, pricesUpdate, game]);
 
   // Изменение — в валюте показа: в divine курс divine за неделю тоже учитывается.
-  const { history: week } = usePriceHistoryIn(league?.id, price, "week");
+  const { history: week } = usePriceHistoryIn(league?.id, price, "week", game);
+  const base = baseCurrencyOf(game);
   const change = week ? weekChange(week.series) : null;
 
   const name = item ? itemName(item) : item === null ? entry.itemId : "…";
@@ -167,7 +174,7 @@ function WatchRow({ entry }: { entry: WatchEntry }) {
           <span className={cx("inline-flex items-center gap-1 font-mono text-label", change >= 0 ? "text-status-success-fg" : "text-status-danger-fg")}>
             {change >= 0 ? <TrendingUp aria-hidden className="size-3.5" /> : <TrendingDown aria-hidden className="size-3.5" />}
             {change >= 0 ? "+" : ""}
-            {(change * 100).toFixed(1)}% за неделю{week && week.unit !== "chaos" ? ` в ${CURRENCY[week.unit].short}` : ""}
+            {(change * 100).toFixed(1)}% за неделю{week && week.unit !== base ? ` в ${CURRENCY[week.unit].short}` : ""}
           </span>
         )}
       </div>
@@ -178,7 +185,7 @@ function WatchRow({ entry }: { entry: WatchEntry }) {
         maxLength={NOTE_MAX}
         placeholder="заметка"
         onChange={(e) => setNote(e.target.value)}
-        onBlur={() => setWatchNote(entry, note).catch(fail("Заметка не сохранена"))}
+        onBlur={() => setWatchNote(entry, note, game).catch(fail("Заметка не сохранена"))}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
       />
 
@@ -186,34 +193,46 @@ function WatchRow({ entry }: { entry: WatchEntry }) {
         <Button variant="ghost" icon={Info} disabled={!item} aria-label={`Просмотр: ${name}`} onClick={() => setDetails(true)}>
           Просмотр
         </Button>
-        <TradeButton
-          variant="ghost"
-          aria-label={`Искать на трейде: ${name}`}
-          spec={item ? () => variantSpec(entry.itemId, entry.variantKey) : null}
-          league={entry.leagueId ?? league?.id}
-        />
-        <Button variant="ghost" icon={Trash2} aria-label={`Убрать ${name}`} onClick={() => removeFromWatchlist(entry.id).catch(fail("Не удалено"))}>
+        {/* Поиск на trade2 — фаза P4. */}
+        {game === "poe1" && (
+          <TradeButton
+            variant="ghost"
+            aria-label={`Искать на трейде: ${name}`}
+            spec={item ? () => variantSpec(entry.itemId, entry.variantKey) : null}
+            league={entry.leagueId ?? league?.id}
+          />
+        )}
+        <Button variant="ghost" icon={Trash2} aria-label={`Убрать ${name}`} onClick={() => removeFromWatchlist(entry.id, game).catch(fail("Не удалено"))}>
           Убрать
         </Button>
       </div>
-      {details && item && <WatchDetailsDialog entry={entry} item={item} onClose={() => setDetails(false)} />}
+      {details &&
+        item &&
+        (isPoe1Item(item) ? (
+          <WatchDetailsDialog entry={entry} item={item} onClose={() => setDetails(false)} />
+        ) : (
+          <Poe2ItemPriceDialog item={item} variantKey={entry.variantKey} note={entry.note} onClose={() => setDetails(false)} />
+        ))}
     </li>
   );
 }
 
 /** Watchlist (Ф9): предметы с ценой в текущей лиге и изменением за неделю. Работает и без аккаунта. */
 export function WatchlistPage() {
-  const entries = useWatchlist((w) => w.entries);
+  // У PoE2 свой список (коллекция `poe2Watchlist`) и свой справочник.
+  const game = useCurrentGame();
+  const entries = useGameWatchlist(game);
   const signedIn = useAccount((a) => a.status?.state === "signedIn");
-  const league = useCurrentLeague();
+  const league = useCurrentLeague(game);
+  const where = signedIn ? " · список синхронизируется с аккаунтом" : " · список хранится на этом компьютере";
 
   return (
-    <Page title="Watchlist" subtitle={league ? `Цены лиги ${league.name}${signedIn ? " · список синхронизируется с аккаунтом" : " · список хранится на этом компьютере"}` : undefined}>
+    <Page title="Watchlist" subtitle={league ? `${game === "poe2" ? "Path of Exile 2 · " : ""}Цены лиги ${league.name}${where}` : undefined}>
       <div className="flex flex-col gap-4">
-        <AddFromCatalog />
+        <AddFromCatalog game={game} />
         {entries === null ? null : entries.length === 0 ? (
           <EmptyState icon={Eye} title="Список пуст">
-            Добавьте предмет поиском выше или кнопкой «В watchlist» в Price check.
+            Добавьте предмет поиском выше или кнопкой «В watchlist» в {game === "poe2" ? "«Экономике»" : "Price check"}.
           </EmptyState>
         ) : (
           <Card>
@@ -221,7 +240,7 @@ export function WatchlistPage() {
             <CardSection>
               <ul className="flex flex-col">
                 {entries.map((e) => (
-                  <WatchRow key={e.id} entry={e} />
+                  <WatchRow key={e.id} entry={e} game={game} />
                 ))}
               </ul>
             </CardSection>

@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { EconomyOverview } from "@/generated/EconomyOverview";
 import type { EconomyRow } from "@/generated/EconomyRow";
+import type { Game } from "@/generated/Game";
 import { inTauri } from "@/app/window";
 
 // Вкладка «Экономика» (как Economy на poe.ninja): разделы и строки считает ядро
@@ -57,8 +58,8 @@ export const CATEGORY_GROUPS: { label: string; items: CategoryDef[] }[] = [
 /** Раздел «Все» — цены всех разделов, для поиска по всей лиге (ядро: `economy_rows("all")`). */
 export const ALL_CATEGORY = "all";
 
-export const categoryLabel = (id: string) =>
-  id === ALL_CATEGORY ? "Все" : (CATEGORY_GROUPS.flatMap((g) => g.items).find((c) => c.id === id)?.label ?? id);
+export const categoryLabel = (id: string, groups = CATEGORY_GROUPS) =>
+  id === ALL_CATEGORY ? "Все" : (groups.flatMap((g) => g.items).find((c) => c.id === id)?.label ?? id);
 
 /** Выбранный раздел и язык названий предметов (переключатель «Рус / Eng»; язык сохраняется). */
 export const useEconomyChoice = create<{
@@ -78,14 +79,15 @@ export const useEconomyChoice = create<{
   ),
 );
 
-export function economyOverview(): Promise<EconomyOverview> {
+/** `game: poe2` — «Экономика» PoE2 (цены в exalted, свои разделы). */
+export function economyOverview(game: Game = "poe1"): Promise<EconomyOverview> {
   if (!inTauri) return Promise.resolve({ league: null, categories: [] });
-  return invoke<EconomyOverview>("economy_overview");
+  return invoke<EconomyOverview>("economy_overview", { game });
 }
 
-export function economyRows(category: string): Promise<EconomyRow[]> {
+export function economyRows(category: string, game: Game = "poe1"): Promise<EconomyRow[]> {
   if (!inTauri) return Promise.resolve([]);
-  return invoke<EconomyRow[]>("economy_rows", { category });
+  return invoke<EconomyRow[]>("economy_rows", { category, game });
 }
 
 /** Ступени эссенций от слабой к сильной. */

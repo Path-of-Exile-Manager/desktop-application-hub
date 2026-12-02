@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { BarChart3, LayoutGrid } from "lucide-react";
 import { Button, Card, CardHeader, cx, EmptyState, Kbd, MarketPrice, Page, SearchInput, SegmentedControl } from "@/design-system";
-import { iconUrl, type CatalogItem } from "@/app/dataset";
+import { useCurrentGame } from "@/app/current-game";
+import { iconUrl } from "@/app/dataset";
+import { catalogItem, isPoe1Item, type GameItem } from "@/app/game-catalog";
 import { useCurrentLeague } from "@/app/leagues";
-import { formatAge, isFresh, usePrices } from "@/app/prices";
+import { formatAge, isFresh, useGamePrices } from "@/app/prices";
 import { variantLabel } from "@/app/watchlist";
-import { inTauri } from "@/app/window";
+import { POE2_CATEGORY_GROUPS } from "@/modules/poe2/economy/categories";
+import { Poe2ItemPriceDialog } from "@/modules/poe2/economy/Poe2ItemPriceDialog";
 import { WatchButton } from "@/modules/price-check/PriceCard";
 import { ItemPriceDialog } from "@/modules/watchlist/WatchDetailsDialog";
 import { ALL_CATEGORY, CATEGORY_GROUPS, categoryLabel, economyOverview, economyRows, useEconomyChoice, type EconomyOverview, type EconomyRow } from "./economy";
@@ -46,7 +48,17 @@ function RailButton({ active, icon, label, count, onClick }: { active: boolean; 
   );
 }
 
-function CategoryRail({ overview, active, onSelect }: { overview: EconomyOverview | null; active: string; onSelect: (id: string) => void }) {
+function CategoryRail({
+  overview,
+  groups,
+  active,
+  onSelect,
+}: {
+  overview: EconomyOverview | null;
+  groups: typeof CATEGORY_GROUPS;
+  active: string;
+  onSelect: (id: string) => void;
+}) {
   const byId = new Map((overview?.categories ?? []).map((c) => [c.id, c]));
   const total = (overview?.categories ?? []).reduce((sum, c) => sum + c.count, 0);
   return (
@@ -60,7 +72,7 @@ function CategoryRail({ overview, active, onSelect }: { overview: EconomyOvervie
           onClick={() => onSelect(ALL_CATEGORY)}
         />
       )}
-      {CATEGORY_GROUPS.map((group) => {
+      {groups.map((group) => {
         const items = group.items.filter((c) => byId.has(c.id));
         if (items.length === 0) return null;
         return (
@@ -86,8 +98,20 @@ function CategoryRail({ overview, active, onSelect }: { overview: EconomyOvervie
   );
 }
 
-function RowView({ row, language, showCategory, onOpen }: { row: EconomyRow; language: "en" | "ru"; showCategory: boolean; onOpen: () => void }) {
-  const sub = [showCategory ? categoryLabel(row.category) : null, row.variantKey ? variantLabel(row.variantKey) : null].filter(Boolean).join(" · ");
+function RowView({
+  row,
+  language,
+  showCategory,
+  groups,
+  onOpen,
+}: {
+  row: EconomyRow;
+  language: "en" | "ru";
+  showCategory: boolean;
+  groups: typeof CATEGORY_GROUPS;
+  onOpen: () => void;
+}) {
+  const sub = [showCategory ? categoryLabel(row.category, groups) : null, row.variantKey ? variantLabel(row.variantKey) : null].filter(Boolean).join(" · ");
   return (
     <li style={{ height: ROW_HEIGHT }} className="border-b border-border-subtle last:border-b-0">
       <button type="button" onClick={onOpen} className={cx(COLUMNS, "h-full w-full px-card-padding-x text-left hover:bg-bg-hover")}>
@@ -111,8 +135,12 @@ function RowView({ row, language, showCategory, onOpen }: { row: EconomyRow; lan
 }
 
 export function EconomyPage() {
-  const league = useCurrentLeague();
-  const pricesVersion = usePrices((p) => `${p.status?.league}|${p.status?.newestUpdate}|${p.status?.count}`);
+  // PoE2 — свои цены (exalted), разделы и окно предмета; список и поиск — общие.
+  const game = useCurrentGame();
+  const poe2 = game === "poe2";
+  const groups = poe2 ? POE2_CATEGORY_GROUPS : CATEGORY_GROUPS;
+  const league = useCurrentLeague(game);
+  const pricesVersion = useGamePrices(game, (s) => `${game}|${s?.league}|${s?.newestUpdate}|${s?.count}`);
   const { category, setCategory, language, setLanguage } = useEconomyChoice();
   const [overview, setOverview] = useState<EconomyOverview | null>(null);
   const [rows, setRows] = useState<EconomyRow[] | null>(null);
@@ -120,30 +148,33 @@ export function EconomyPage() {
   const [sort, setSort] = useState<Sort>("price");
   const [view, setView] = useState<"table" | "farm">("table");
   const [limit, setLimit] = useState(CHUNK);
-  const [open, setOpen] = useState<{ row: EconomyRow; item: CatalogItem } | null>(null);
+  const [open, setOpen] = useState<{ row: EconomyRow; item: GameItem } | null>(null);
   const search = useRef<HTMLInputElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const sentinel = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
-    void economyOverview().then(setOverview);
-  }, [pricesVersion]);
+    setOverview(null);
+    void economyOverview(game).then(setOverview);
+  }, [pricesVersion, game]);
 
   // Раздела нет в ценах лиги (другая лига) — первый, где цены есть. «Все» есть всегда.
   const available = overview?.categories ?? [];
   const active =
     category === ALL_CATEGORY || available.some((c) => c.id === category) || available.length === 0
       ? category
-      : (CATEGORY_GROUPS.flatMap((g) => g.items).find((c) => available.some((a) => a.id === c.id))?.id ?? category);
+      : (groups.flatMap((g) => g.items).find((c) => available.some((a) => a.id === c.id))?.id ?? category);
   const isAll = active === ALL_CATEGORY;
+  // «Что фармить» считается по эссенциям PoE1.
+  const essenceFarm = active === "essences" && !poe2;
 
   useEffect(() => {
     setRows(null);
-    void economyRows(active).then(setRows);
-  }, [active, pricesVersion]);
+    void economyRows(active, game).then(setRows);
+  }, [active, pricesVersion, game]);
   useEffect(() => {
-    if (active !== "essences") setView("table");
-  }, [active]);
+    if (!essenceFarm) setView("table");
+  }, [essenceFarm]);
 
   // Ctrl+F на вкладке — в поиск.
   useEffect(() => {
@@ -194,16 +225,21 @@ export function EconomyPage() {
   }, [more, visible.length]);
 
   const openRow = (row: EconomyRow) => {
-    if (!inTauri) return;
-    void invoke<CatalogItem | null>("catalog_item", { id: row.itemId }).then((item) => item && setOpen({ row, item }));
+    void catalogItem(row.itemId, game).then((item) => item && setOpen({ row, item }));
   };
 
-  const placeholder = isAll ? "Поиск по всем ценам лиги — название или вариант, по-русски или по-английски" : `Поиск в разделе «${categoryLabel(active)}» — по-русски или по-английски`;
+  const placeholder = isAll
+    ? "Поиск по всем ценам лиги — название или вариант, по-русски или по-английски"
+    : `Поиск в разделе «${categoryLabel(active, groups)}» — по-русски или по-английски`;
 
   return (
     <Page
       title="Экономика"
-      subtitle={overview?.league ? `Цены лиги ${league?.name ?? overview.league} · валюта показа — в шапке` : "Цены лиги ещё не загружены"}
+      subtitle={
+        overview?.league
+          ? `${poe2 ? "Path of Exile 2 · " : ""}Цены лиги ${league?.name ?? overview.league} · валюта показа — в шапке`
+          : "Цены лиги ещё не загружены"
+      }
       actions={
         <SegmentedControl<"ru" | "en">
           aria-label="Язык названий"
@@ -217,17 +253,17 @@ export function EconomyPage() {
       }
     >
       <div className="flex min-h-0 flex-1 gap-4">
-        <CategoryRail overview={overview} active={active} onSelect={setCategory} />
+        <CategoryRail overview={overview} groups={groups} active={active} onSelect={setCategory} />
         <Card className="flex min-h-0 min-w-0 flex-1 flex-col">
           <CardHeader
             title={
               <span>
-                {categoryLabel(active)} <span className="font-normal text-text-muted">{rows ? shown.length.toLocaleString("ru-RU") : ""}</span>
+                {categoryLabel(active, groups)} <span className="font-normal text-text-muted">{rows ? shown.length.toLocaleString("ru-RU") : ""}</span>
               </span>
             }
             aside={
               <span className="flex items-center gap-2">
-                {active === "essences" && (
+                {essenceFarm && (
                   <SegmentedControl<"table" | "farm">
                     aria-label="Вид раздела эссенций"
                     value={view}
@@ -299,7 +335,7 @@ export function EconomyPage() {
                 ) : (
                   <ul className="flex flex-col">
                     {visible.map((row) => (
-                      <RowView key={`${row.itemId}|${row.variantKey}`} row={row} language={language} showCategory={isAll} onOpen={() => openRow(row)} />
+                      <RowView key={`${row.itemId}|${row.variantKey}`} row={row} language={language} showCategory={isAll} groups={groups} onOpen={() => openRow(row)} />
                     ))}
                     {more && <li ref={sentinel} aria-hidden style={{ height: ROW_HEIGHT }} />}
                   </ul>
@@ -309,15 +345,18 @@ export function EconomyPage() {
           )}
         </Card>
       </div>
-      {open && (
-        <ItemPriceDialog
-          item={open.item}
-          variantKey={open.row.variantKey}
-          language={language}
-          actions={<WatchButton itemId={open.item.id} variantKey={open.row.variantKey} />}
-          onClose={() => setOpen(null)}
-        />
-      )}
+      {open &&
+        (isPoe1Item(open.item) ? (
+          <ItemPriceDialog
+            item={open.item}
+            variantKey={open.row.variantKey}
+            language={language}
+            actions={<WatchButton itemId={open.item.id} variantKey={open.row.variantKey} />}
+            onClose={() => setOpen(null)}
+          />
+        ) : (
+          <Poe2ItemPriceDialog item={open.item} variantKey={open.row.variantKey} language={language} onClose={() => setOpen(null)} />
+        ))}
     </Page>
   );
 }

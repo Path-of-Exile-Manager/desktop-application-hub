@@ -105,7 +105,7 @@ export function queryLanguage(query: string): NameLanguage {
 }
 
 /** Название на языке поиска; русского нет — английское. */
-export function itemNameIn(item: CatalogItem, language: NameLanguage): string {
+export function itemNameIn(item: Pick<CatalogItem, "name">, language: NameLanguage): string {
   return language === "ru" ? (item.name.ru ?? item.name.en) : item.name.en;
 }
 

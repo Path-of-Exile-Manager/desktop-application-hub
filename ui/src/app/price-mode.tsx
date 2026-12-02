@@ -3,7 +3,8 @@ import { emit, listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { PRICE_MODES, PriceDisplayProvider, PriceModeSelect, type PriceMode } from "@/design-system";
-import { usePrices } from "./prices";
+import type { Game } from "@/generated/Game";
+import { baseCurrencyOf, useGamePrices } from "./prices";
 import { inTauri } from "./window";
 
 // Валюта показа цен (shared/docs/price-currency.md). Выбор общий для главного окна и оверлея:
@@ -61,21 +62,24 @@ export function usePriceModeSync() {
   }, []);
 }
 
-/** Режим и курс divine текущей лиги для всех цен окна. */
-export function PriceDisplay({ children }: { children: ReactNode }) {
+/**
+ * Режим, курс divine и базовая валюта для всех цен окна. `game` — чьи цены показывает окно:
+ * главное окно — игры в шапке (PoE2 — в exalted), оверлей — PoE1.
+ */
+export function PriceDisplay({ game = "poe1", children }: { game?: Game; children: ReactNode }) {
   const mode = usePriceMode((s) => s.mode);
-  const divineChaos = usePrices((p) => p.status?.divineChaos ?? null);
+  const divineChaos = useGamePrices(game, (s) => s?.divineChaos ?? null);
   return (
-    <PriceDisplayProvider mode={mode} divineChaos={divineChaos}>
+    <PriceDisplayProvider mode={mode} divineChaos={divineChaos} base={baseCurrencyOf(game)}>
       {children}
     </PriceDisplayProvider>
   );
 }
 
-/** Выбор валюты в шапке. */
-export function PriceModePicker() {
+/** Выбор валюты в шапке: курс и базовая валюта — игры в шапке. */
+export function PriceModePicker({ game = "poe1" }: { game?: Game }) {
   const mode = usePriceMode((s) => s.mode);
   const setMode = usePriceMode((s) => s.setMode);
-  const divineChaos = usePrices((p) => p.status?.divineChaos ?? null);
-  return <PriceModeSelect value={mode} onValueChange={setMode} divineChaos={divineChaos} />;
+  const divineChaos = useGamePrices(game, (s) => s?.divineChaos ?? null);
+  return <PriceModeSelect value={mode} onValueChange={setMode} divineChaos={divineChaos} base={baseCurrencyOf(game)} />;
 }

@@ -8,7 +8,9 @@ use ts_rs::TS;
 
 use crate::dataset::model::{CatalogItem, ItemKind, ItemRarity};
 use crate::dataset::DatasetService;
-use crate::prices::{Price, PricesService};
+use crate::game::Game;
+use crate::poe2::dataset::Poe2DatasetService;
+use crate::prices::{Poe2PricesService, Price, PricesService};
 
 /// Строка раздела: один вариант цены предмета.
 #[derive(Debug, Clone, Serialize, TS)]
@@ -124,9 +126,18 @@ fn row(item: &CatalogItem, price: &Price) -> EconomyRow {
     }
 }
 
-/// Разделы с числом строк и иконкой.
+/// Разделы с числом строк и иконкой; `game: poe2` — «Экономика» PoE2 (`poe2::economy`).
 #[tauri::command]
-pub fn economy_overview(dataset: State<DatasetService>, prices: State<PricesService>) -> EconomyOverview {
+pub fn economy_overview(
+    dataset: State<DatasetService>,
+    prices: State<PricesService>,
+    poe2_dataset: State<Poe2DatasetService>,
+    poe2_prices: State<Poe2PricesService>,
+    game: Option<Game>,
+) -> EconomyOverview {
+    if game == Some(Game::Poe2) {
+        return crate::poe2::economy::overview(&poe2_dataset, &poe2_prices);
+    }
     let Some(catalog) = dataset.catalog() else { return EconomyOverview { league: prices.league(), categories: Vec::new() } };
     let mut categories: Vec<(EconomyCategory, u32)> = Vec::new();
     for price in prices.all() {
@@ -152,7 +163,17 @@ pub const ALL: &str = "all";
 
 /// Строки раздела (`all` — всех разделов), дорогие сверху.
 #[tauri::command]
-pub fn economy_rows(dataset: State<DatasetService>, prices: State<PricesService>, category: String) -> Vec<EconomyRow> {
+pub fn economy_rows(
+    dataset: State<DatasetService>,
+    prices: State<PricesService>,
+    poe2_dataset: State<Poe2DatasetService>,
+    poe2_prices: State<Poe2PricesService>,
+    category: String,
+    game: Option<Game>,
+) -> Vec<EconomyRow> {
+    if game == Some(Game::Poe2) {
+        return crate::poe2::economy::rows(&poe2_dataset, &poe2_prices, &category);
+    }
     let Some(catalog) = dataset.catalog() else { return Vec::new() };
     let mut rows: Vec<EconomyRow> = prices
         .all()

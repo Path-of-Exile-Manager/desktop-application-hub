@@ -77,6 +77,7 @@ const WATCHLIST: ModuleDef = {
   group: "check",
   component: WatchlistPage,
   keywords: "отслеживание избранное цены список",
+  games: BOTH_GAMES,
 };
 
 /** Цены лиги по разделам, как Economy на poe.ninja. */
@@ -86,7 +87,8 @@ const ECONOMY: ModuleDef = {
   icon: BarChart3,
   group: "check",
   component: EconomyPage,
-  keywords: "цены экономика poe.ninja валюта эссенции скарабеи карты уники камни базы economy",
+  keywords: "цены экономика poe.ninja валюта эссенции скарабеи карты уники камни базы economy руны омены",
+  games: BOTH_GAMES,
 };
 
 /** Стоимость тайника аккаунта PoE и снапшоты (вход по POESESSID, хранение — локально). */

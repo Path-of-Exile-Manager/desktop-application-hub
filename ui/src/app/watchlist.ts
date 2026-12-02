@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
-import { deleteRecord, listRecords, putRecord, useSync } from "./sync";
+import type { Game } from "@/generated/Game";
+import { deleteRecord, listRecords, putRecord, useSync, type SyncCollection } from "./sync";
 import { inTauri } from "./window";
 
 // Watchlist (Ф9): предметы, за ценой которых следит пользователь. Записи живут в user.db
@@ -20,23 +21,42 @@ export type WatchEntry = {
 
 export const NOTE_MAX = 500;
 
+/** Watchlist PoE1. */
 export const useWatchlist = create<{ entries: WatchEntry[] | null }>(() => ({ entries: null }));
 
-export function reloadWatchlist() {
+/** Watchlist PoE2 — коллекция `poe2Watchlist`, предметы справочника PoE2. */
+export const usePoe2Watchlist = create<{ entries: WatchEntry[] | null }>(() => ({ entries: null }));
+
+export const watchlistStoreOf = (game: Game) => (game === "poe2" ? usePoe2Watchlist : useWatchlist);
+
+const collectionOf = (game: Game): SyncCollection => (game === "poe2" ? "poe2Watchlist" : "watchlist");
+
+/** Записи списка игры. */
+export function useGameWatchlist(game: Game): WatchEntry[] | null {
+  const poe1 = useWatchlist((w) => w.entries);
+  const poe2 = usePoe2Watchlist((w) => w.entries);
+  return game === "poe2" ? poe2 : poe1;
+}
+
+export function reloadWatchlist(game: Game = "poe1") {
   if (!inTauri) return Promise.resolve();
-  return listRecords<WatchEntry>("watchlist").then((entries) =>
-    useWatchlist.setState({ entries: entries.sort((a, b) => b.addedAt.localeCompare(a.addedAt)) }),
+  return listRecords<WatchEntry>(collectionOf(game)).then((entries) =>
+    watchlistStoreOf(game).setState({ entries: entries.sort((a, b) => b.addedAt.localeCompare(a.addedAt)) }),
   );
 }
 
-/** Список в сторе — по состоянию синхронизации (записи приходят и с других устройств). Один раз в корне. */
+/** Списки обеих игр в сторе — по состоянию синхронизации (записи приходят и с других устройств). Один раз в корне. */
 export function useWatchlistSync() {
   const count = useSync((s) => s.status?.counts.watchlist);
+  const poe2Count = useSync((s) => s.status?.counts.poe2Watchlist);
   const revision = useSync((s) => s.status?.revision);
   const pending = useSync((s) => s.status?.pending);
   useEffect(() => {
-    void reloadWatchlist();
+    void reloadWatchlist("poe1");
   }, [count, revision, pending]);
+  useEffect(() => {
+    void reloadWatchlist("poe2");
+  }, [poe2Count, revision, pending]);
 }
 
 export function findWatch(entries: WatchEntry[] | null, itemId: string, variantKey: string): WatchEntry | undefined {
@@ -44,22 +64,22 @@ export function findWatch(entries: WatchEntry[] | null, itemId: string, variantK
 }
 
 /** Добавить; тот же предмет и вариант второй раз не добавляется. */
-export async function addToWatchlist(itemId: string, variantKey: string): Promise<void> {
-  if (findWatch(useWatchlist.getState().entries, itemId, variantKey)) return;
-  await putRecord("watchlist", { itemId, variantKey, leagueId: null, note: null, addedAt: new Date().toISOString() });
-  await reloadWatchlist();
+export async function addToWatchlist(itemId: string, variantKey: string, game: Game = "poe1"): Promise<void> {
+  if (findWatch(watchlistStoreOf(game).getState().entries, itemId, variantKey)) return;
+  await putRecord(collectionOf(game), { itemId, variantKey, leagueId: null, note: null, addedAt: new Date().toISOString() });
+  await reloadWatchlist(game);
 }
 
-export async function removeFromWatchlist(id: string): Promise<void> {
-  await deleteRecord("watchlist", id);
-  await reloadWatchlist();
+export async function removeFromWatchlist(id: string, game: Game = "poe1"): Promise<void> {
+  await deleteRecord(collectionOf(game), id);
+  await reloadWatchlist(game);
 }
 
-export async function setWatchNote(entry: WatchEntry, note: string): Promise<void> {
+export async function setWatchNote(entry: WatchEntry, note: string, game: Game = "poe1"): Promise<void> {
   const text = note.trim().slice(0, NOTE_MAX) || null;
   if (text === entry.note) return;
-  await putRecord("watchlist", { ...entry, note: text });
-  await reloadWatchlist();
+  await putRecord(collectionOf(game), { ...entry, note: text });
+  await reloadWatchlist(game);
 }
 
 const BLIGHT: Record<string, string> = { BLIGHTED: "заражённая", RAVAGED: "разорённая" };

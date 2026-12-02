@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { displayPrice, usePriceDisplay, type CurrencyId } from "@/design-system";
-import { priceHistory, usePrices, type HistoryRange, type PriceHistory } from "./prices";
+import type { Game } from "@/generated/Game";
+import { priceHistory, useGamePrices, type HistoryRange, type PriceHistory } from "./prices";
 
 // История цен в валюте показа (shared/docs/price-currency.md, Ш4). Сервер отдаёт историю в chaos
 // по источникам. Для divine каждая точка делится на курс divine на тот же момент: курс — история
@@ -32,11 +33,11 @@ export function divineRates(history: PriceHistory): RatePoint[] {
 }
 
 /** История курса divine с кэшем на 15 минут: источники пересчитываются не чаще. */
-function loadDivineRates(league: string, divineKeyId: number, range: HistoryRange): Promise<RatePoint[]> {
-  const key = `${league}|${divineKeyId}|${range}`;
+function loadDivineRates(league: string, divineKeyId: number, range: HistoryRange, game: Game): Promise<RatePoint[]> {
+  const key = `${game}|${league}|${divineKeyId}|${range}`;
   const cached = rateCache.get(key);
   if (cached && Date.now() - cached.at < RATES_TTL_MS) return cached.rates;
-  const rates = priceHistory(league, divineKeyId, range).then(divineRates);
+  const rates = priceHistory(league, divineKeyId, range, game).then(divineRates);
   rateCache.set(key, { at: Date.now(), rates });
   rates.catch(() => rateCache.delete(key));
   return rates;
@@ -60,10 +61,10 @@ export function rateAt(rates: RatePoint[], t: number): number | null {
 export type HistorySeriesIn = { source: string; points: { t: number; v: number }[] };
 export type HistoryIn = { unit: CurrencyId; series: HistorySeriesIn[] };
 
-/** История в chaos → в divine по курсу на момент каждой точки; `rates = null` — оставить chaos. */
-export function convertHistory(history: PriceHistory, rates: RatePoint[] | null): HistoryIn {
+/** История в базовой валюте → в divine по курсу на момент каждой точки; `rates = null` — оставить как есть. */
+export function convertHistory(history: PriceHistory, rates: RatePoint[] | null, base: CurrencyId = "chaos"): HistoryIn {
   return {
-    unit: rates ? "divine" : "chaos",
+    unit: rates ? "divine" : base,
     series: history.series.map((s) => ({
       source: s.source,
       points: s.points.flatMap((p) => {
@@ -80,10 +81,15 @@ export function convertHistory(history: PriceHistory, rates: RatePoint[] | null)
  * История цены в валюте показа. Валюта — как у основной цены (`displayPrice`): дорогое в режиме
  * «авто» и «обе» — в divine. Нет ключа или истории divine — история в chaos.
  */
-export function usePriceHistoryIn(league: string | null | undefined, price: { priceKeyId: number; chaosValue: number } | null | undefined, range: HistoryRange) {
-  const { mode, divineChaos } = usePriceDisplay();
-  const divineKeyId = usePrices((p) => p.status?.divinePriceKeyId ?? null);
-  const wanted: CurrencyId = price ? displayPrice(price.chaosValue, divineChaos, mode).primary.currency : "chaos";
+export function usePriceHistoryIn(
+  league: string | null | undefined,
+  price: { priceKeyId: number; chaosValue: number } | null | undefined,
+  range: HistoryRange,
+  game: Game = "poe1",
+) {
+  const { mode, divineChaos, base } = usePriceDisplay();
+  const divineKeyId = useGamePrices(game, (s) => s?.divinePriceKeyId ?? null);
+  const wanted: CurrencyId = price ? displayPrice(price.chaosValue, divineChaos, mode, base).primary.currency : base;
   const inDivine = wanted === "divine" && divineKeyId !== null;
   const priceKeyId = price?.priceKeyId ?? null;
   const [history, setHistory] = useState<HistoryIn | null>(null);
@@ -94,15 +100,15 @@ export function usePriceHistoryIn(league: string | null | undefined, price: { pr
     setError(null);
     if (priceKeyId === null || !league) return;
     let cancelled = false;
-    const rates = inDivine && divineKeyId !== null ? loadDivineRates(league, divineKeyId, range).catch(() => null) : Promise.resolve(null);
-    Promise.all([priceHistory(league, priceKeyId, range), rates]).then(
-      ([h, r]) => !cancelled && setHistory(convertHistory(h, r && r.length > 0 ? r : null)),
+    const rates = inDivine && divineKeyId !== null ? loadDivineRates(league, divineKeyId, range, game).catch(() => null) : Promise.resolve(null);
+    Promise.all([priceHistory(league, priceKeyId, range, game), rates]).then(
+      ([h, r]) => !cancelled && setHistory(convertHistory(h, r && r.length > 0 ? r : null, base)),
       (e) => !cancelled && setError(String(e)),
     );
     return () => {
       cancelled = true;
     };
-  }, [league, priceKeyId, range, inDivine, divineKeyId]);
+  }, [league, priceKeyId, range, inDivine, divineKeyId, game, base]);
 
   return { history, error };
 }

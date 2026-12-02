@@ -1,14 +1,15 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Button, Card, CardHeader, CardSection, CURRENCY, FreshnessTag, MarketPrice, PriceChart, SegmentedControl, StatusBadge, toast, totalPriceText, usePriceDisplay, usePriceText } from "@/design-system";
-import { addToWatchlist, findWatch, removeFromWatchlist, useWatchlist, variantLabel } from "@/app/watchlist";
+import type { Game } from "@/generated/Game";
+import { addToWatchlist, findWatch, removeFromWatchlist, useGameWatchlist, variantLabel } from "@/app/watchlist";
 import { inTauri } from "@/app/window";
 import type { Appraisal } from "@/app/appraise";
 import { useCurrentLeague } from "@/app/leagues";
 import { formatAge, isFresh, type HistoryRange, type Price } from "@/app/prices";
 import { usePriceHistoryIn } from "@/app/price-history";
 
-const SOURCE_NAME: Record<string, string> = { NINJA: "poe.ninja", WATCH: "poe.watch", TFT: "TFT" };
+const SOURCE_NAME: Record<string, string> = { NINJA: "poe.ninja", WATCH: "poe.watch", TFT: "TFT", SCOUT: "poe2scout" };
 
 /** Почему цены нет — понятными словами, без кода ошибки. */
 function noPriceReason(appraisal: Appraisal, leagueTracked: boolean | undefined): string {
@@ -18,15 +19,15 @@ function noPriceReason(appraisal: Appraisal, leagueTracked: boolean | undefined)
 }
 
 /** «В watchlist»: вариант — тот, чья цена показана (или самого предмета, если цены нет). */
-export function WatchButton({ itemId, variantKey }: { itemId: string; variantKey: string }) {
-  const entries = useWatchlist((w) => w.entries);
+export function WatchButton({ itemId, variantKey, game = "poe1" }: { itemId: string; variantKey: string; game?: Game }) {
+  const entries = useGameWatchlist(game);
   const watched = findWatch(entries, itemId, variantKey);
   const fail = (e: unknown) => toast({ status: "warning", title: "Watchlist не изменён", description: String(e) });
   return (
     <Button
       icon={watched ? EyeOff : Eye}
       disabled={!inTauri}
-      onClick={() => (watched ? removeFromWatchlist(watched.id) : addToWatchlist(itemId, variantKey)).catch(fail)}
+      onClick={() => (watched ? removeFromWatchlist(watched.id, game) : addToWatchlist(itemId, variantKey, game)).catch(fail)}
     >
       {watched ? "Убрать из watchlist" : "В watchlist"}
     </Button>
@@ -37,11 +38,11 @@ export function WatchButton({ itemId, variantKey }: { itemId: string; variantKey
  * Подробная цена: медиана, divine, свежесть, надёжность, источники, история. Общая для Price check и
  * просмотра записи Watchlist. `stack` — сколько штук в стопке (больше 1 — строка «за N шт. ≈ …»).
  */
-export function PriceDetails({ price, league, stack = 0 }: { price: Price; league: string | undefined; stack?: number }) {
+export function PriceDetails({ price, league, stack = 0, game = "poe1" }: { price: Price; league: string | undefined; stack?: number; game?: Game }) {
   const text = usePriceText();
   const priceDisplay = usePriceDisplay();
   const [range, setRange] = useState<HistoryRange>("week");
-  const { history, error: historyError } = usePriceHistoryIn(league, price, range);
+  const { history, error: historyError } = usePriceHistoryIn(league, price, range, game);
 
   return (
     <>
@@ -50,7 +51,7 @@ export function PriceDetails({ price, league, stack = 0 }: { price: Price; leagu
         {stack > 1 && (
           <p className="flex flex-wrap items-center gap-2 text-body text-text-secondary">
             за {stack.toLocaleString("ru-RU")} шт. ≈{" "}
-            <span className="font-mono font-semibold text-text-primary">{totalPriceText(price.chaosValue * stack, priceDisplay.divineChaos, priceDisplay.mode)}</span>
+            <span className="font-mono font-semibold text-text-primary">{totalPriceText(price.chaosValue * stack, priceDisplay.divineChaos, priceDisplay.mode, priceDisplay.base)}</span>
           </p>
         )}
         <div className="flex flex-wrap items-center gap-2">

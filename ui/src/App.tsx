@@ -30,13 +30,13 @@ import { useMarketSync } from "@/app/market";
 import { useBuildPriceEventsSync } from "@/app/build-tracking";
 import { datasetStatusItem, NeedConnection, useCurrentDatasetStatus, useDatasetStatusSync } from "@/app/dataset";
 import { LeaguePicker, useLeaguesStatusSync } from "@/app/leagues";
-import { GameSwitch, useGameAutoSwitch } from "@/app/current-game";
+import { GameSwitch, useCurrentGame, useGameAutoSwitch } from "@/app/current-game";
 import { useCaptureSync } from "@/app/appraise";
 import { useGameHotkeysSync } from "@/app/hotkeys";
 import { useAccountStatusSync } from "@/app/account";
 import { useSyncStatusSync } from "@/app/sync";
 import { useWatchlistSync } from "@/app/watchlist";
-import { pricesStatusItem, usePrices, usePricesSync, useCurrencyIcons } from "@/app/prices";
+import { pricesStatusItem, useGamePrices, usePricesSync, useCurrencyIcons } from "@/app/prices";
 import { useStartup } from "@/app/startup";
 import { splashVersion } from "@/app/SplashReplay";
 import { DevBadge } from "@/app/DevBadge";
@@ -79,8 +79,10 @@ export default function App() {
   useUpdaterStatusSync();
   // Лог игры для «Фарм → Боссы»: тост «Записать дроп?» после захода — на любой вкладке.
   useFarmLogSync();
-  const currencyIcons = useCurrencyIcons();
-  const prices = usePrices((p) => p.status);
+  // Цены, курс, валюта и иконки валют — той игры, что выбрана в шапке.
+  const currentGame = useCurrentGame();
+  const currencyIcons = useCurrencyIcons(currentGame);
+  const prices = useGamePrices(currentGame, (p) => p);
   const priceMode = usePriceMode((p) => p.mode);
   const setPriceMode = usePriceMode((p) => p.setMode);
   const game = useGameStatus();
@@ -140,7 +142,7 @@ export default function App() {
   return (
     <DesignSystemProvider>
       <CurrencyIconsProvider icons={currencyIcons}>
-      <PriceDisplay>
+      <PriceDisplay game={currentGame}>
       <AppShell
         titlebar={
           <TitleBar
@@ -151,7 +153,7 @@ export default function App() {
                 <LeaguePicker />
               </>
             }
-            currency={<PriceModePicker />}
+            currency={<PriceModePicker game={currentGame} />}
             onSearchClick={() => s.setPaletteOpen(true)}
             actions={
               <>

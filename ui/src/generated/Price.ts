@@ -14,7 +14,7 @@ priceKeyId: number, itemId: string,
  */
 variantKey: string, 
 /**
- * Медиана годных значений источников.
+ * Медиана годных значений источников, в базовой валюте игры (PoE2: `exaltedValue`).
  */
 chaosValue: number, 
 /**

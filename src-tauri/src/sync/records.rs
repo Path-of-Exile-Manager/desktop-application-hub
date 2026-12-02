@@ -13,8 +13,10 @@ use crate::account::parse_iso_ms;
 
 /// Коллекции в порядке отправки: папки раньше закладок.
 /// Группы билдов — раньше билдов (как папки раньше закладок).
-pub const COLLECTIONS: [&str; 11] = [
+/// `poe2Watchlist` — watchlist Path of Exile 2: те же записи по справочнику PoE2.
+pub const COLLECTIONS: [&str; 12] = [
     "folders", "bookmarks", "history", "pins", "watchlist", "settings", "mapRegexPresets", "pobBuildGroups", "pobBuilds", "farmProfiles", "bossKills",
+    "poe2Watchlist",
 ];
 
 const MAX_JSON_BYTES: usize = 64 * 1024;
@@ -564,7 +566,7 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
             date("pinnedAt", &r.pinned_at)?;
             serde_json::to_value(r)
         }
-        "watchlist" => {
+        "watchlist" | "poe2Watchlist" => {
             let r: Watch = parse(value)?;
             record_id("id", &r.id)?;
             if r.item_id.trim().is_empty() {

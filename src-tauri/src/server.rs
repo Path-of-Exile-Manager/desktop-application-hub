@@ -227,6 +227,9 @@ fn watch(app: AppHandle, wake: Receiver<()>) {
                     if let Some(prices) = app.try_state::<crate::prices::PricesService>() {
                         prices.wake();
                     }
+                    if let Some(prices) = app.try_state::<crate::prices::Poe2PricesService>() {
+                        prices.wake();
+                    }
                     if let Some(account) = app.try_state::<crate::account::AccountService>() {
                         account.wake();
                     }

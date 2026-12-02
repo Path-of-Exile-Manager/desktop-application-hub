@@ -9,9 +9,15 @@
 //! Сводная цена (`chaosValue`) — медиана источников на сервере; `reliable = false` — годных
 //! значений не было. Свежесть клиент проверяет сам по `updatedAt`: сервер не чистит цены,
 //! которые источник перестал отдавать.
+//!
+//! Path of Exile 2 — то же самое вторым экземпляром (`Poe2PricesService`, поток `poe2-prices-sync`):
+//! `GET /v1/poe2/prices/:league`, кэш `poe2\prices\`. Сервер отдаёт там `exaltedValue`; здесь это
+//! то же поле `chaosValue` — цена в базовой валюте игры (chaos в PoE1, exalted в PoE2), а
+//! `divineChaos` статуса — цена Divine Orb в ней же.
 
 use std::collections::HashMap;
 use std::fs;
+use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -24,7 +30,9 @@ use ts_rs::TS;
 
 use crate::api::{Api, Call, Reply};
 use crate::dataset::DatasetService;
+use crate::game::Game;
 use crate::paths::write_atomic;
+use crate::poe2::dataset::Poe2DatasetService;
 
 pub const EVENT: &str = "prices-status";
 const REFRESH: Duration = Duration::from_secs(15 * 60);
@@ -38,6 +46,8 @@ pub enum PriceSource {
     Ninja,
     Watch,
     Tft,
+    /// poe2scout: только PoE2.
+    Scout,
     #[serde(other)]
     Unknown,
 }
@@ -48,6 +58,8 @@ pub enum PriceSource {
 #[ts(export)]
 pub struct SourcePrice {
     pub source: PriceSource,
+    /// В базовой валюте игры (PoE2: `exaltedValue` сервера).
+    #[serde(alias = "exaltedValue")]
     pub chaos_value: f64,
     /// Лотов за значением; `null` — источник не сообщает.
     pub listing_count: Option<u32>,
@@ -67,7 +79,8 @@ pub struct Price {
     pub item_id: String,
     /// Канонический ключ варианта: `corrupted=1;level=21;quality=20`, `''` — простой предмет.
     pub variant_key: String,
-    /// Медиана годных значений источников.
+    /// Медиана годных значений источников, в базовой валюте игры (PoE2: `exaltedValue`).
+    #[serde(alias = "exaltedValue")]
     pub chaos_value: f64,
     /// `false` — годных значений не было, медиана по свежим.
     pub reliable: bool,
@@ -109,6 +122,8 @@ pub enum PricesSource {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PricesStatus {
+    /// Чьи цены: событие `prices-status` одно на обе игры.
+    pub game: Game,
     pub league: Option<String>,
     pub state: PricesState,
     pub syncing: bool,
@@ -116,7 +131,7 @@ pub struct PricesStatus {
     pub count: u32,
     /// Самая свежая сводная цена лиги (ISO): возраст данных в целом.
     pub newest_update: Option<String>,
-    /// Цена Divine Orb в chaos (по справочнику, `tradeId = divine`).
+    /// Цена Divine Orb в базовой валюте игры (по справочнику игры, `tradeId = divine`).
     pub divine_chaos: Option<f64>,
     /// Ключ цены Divine Orb в лиге — для курса divine в истории цен (`price_history`).
     pub divine_price_key_id: Option<i64>,
@@ -161,13 +176,46 @@ struct Inner {
     board: Option<Arc<Board>>,
 }
 
-pub struct PricesService {
+/// Цены одной игры: лига, кэш, поток синхронизации.
+pub struct GamePrices {
+    game: Game,
     inner: Mutex<Inner>,
     wake: Mutex<Sender<()>>,
     root: PathBuf,
 }
 
-impl PricesService {
+/// Цены PoE1 — их читают все модули PoE1.
+pub struct PricesService(GamePrices);
+
+/// Цены PoE2 (`/v1/poe2/prices`), в exalted.
+pub struct Poe2PricesService(GamePrices);
+
+impl Deref for PricesService {
+    type Target = GamePrices;
+    fn deref(&self) -> &GamePrices {
+        &self.0
+    }
+}
+
+impl Deref for Poe2PricesService {
+    type Target = GamePrices;
+    fn deref(&self) -> &GamePrices {
+        &self.0
+    }
+}
+
+impl GamePrices {
+    fn new(game: Game, root: PathBuf, wake: Sender<()>) -> Self {
+        Self { game, inner: Mutex::new(Inner { status: idle_status(game, None), board: None }), wake: Mutex::new(wake), root }
+    }
+
+    fn endpoint(&self) -> &'static str {
+        match self.game {
+            Game::Poe1 => "/v1/prices",
+            Game::Poe2 => "/v1/poe2/prices",
+        }
+    }
+
     pub fn status(&self) -> PricesStatus {
         self.inner.lock().unwrap().status.clone()
     }
@@ -208,16 +256,19 @@ impl PricesService {
 
     fn cache_files(&self, league: &str) -> (PathBuf, PathBuf) {
         let name: String = league.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
-        let dir = self.root.join("prices");
+        let dir = match self.game {
+            Game::Poe1 => self.root.join("prices"),
+            Game::Poe2 => self.root.join("poe2").join("prices"),
+        };
         (dir.join(format!("{name}.json")), dir.join(format!("{name}.etag")))
     }
 }
 
-pub fn start(app: &AppHandle, app_root: &std::path::Path) {
-    let (tx, rx) = mpsc::channel();
-    let status = PricesStatus {
-        league: None,
-        state: PricesState::Idle,
+fn idle_status(game: Game, league: Option<String>) -> PricesStatus {
+    PricesStatus {
+        game,
+        state: if league.is_some() { PricesState::Loading } else { PricesState::Idle },
+        league,
         syncing: false,
         count: 0,
         newest_update: None,
@@ -226,16 +277,32 @@ pub fn start(app: &AppHandle, app_root: &std::path::Path) {
         source: None,
         checked_at: None,
         error: None,
-    };
-    app.manage(PricesService { inner: Mutex::new(Inner { status, board: None }), wake: Mutex::new(tx), root: app_root.to_path_buf() });
-    let app = app.clone();
-    thread::Builder::new().name("prices-sync".into()).spawn(move || run(app, rx)).expect("spawn prices sync");
+    }
 }
 
-fn run(app: AppHandle, wake: Receiver<()>) {
-    let service = app.state::<PricesService>();
+pub fn start(app: &AppHandle, app_root: &std::path::Path) {
+    let (tx, rx) = mpsc::channel();
+    app.manage(PricesService(GamePrices::new(Game::Poe1, app_root.to_path_buf(), tx)));
+    let (tx2, rx2) = mpsc::channel();
+    app.manage(Poe2PricesService(GamePrices::new(Game::Poe2, app_root.to_path_buf(), tx2)));
+
+    let poe1 = app.clone();
+    thread::Builder::new().name("prices-sync".into()).spawn(move || run(&poe1, &poe1.state::<PricesService>(), rx)).expect("spawn prices sync");
+    let poe2 = app.clone();
+    thread::Builder::new().name("poe2-prices-sync".into()).spawn(move || run(&poe2, &poe2.state::<Poe2PricesService>(), rx2)).expect("spawn poe2 prices sync");
+}
+
+/// Цены игры для команд: без `game` — PoE1.
+fn pick<'a>(game: Option<Game>, poe1: &'a PricesService, poe2: &'a Poe2PricesService) -> &'a GamePrices {
+    match game.unwrap_or(Game::Poe1) {
+        Game::Poe1 => poe1,
+        Game::Poe2 => poe2,
+    }
+}
+
+fn run(app: &AppHandle, service: &GamePrices, wake: Receiver<()>) {
     loop {
-        let interval = service.league().map(|league| sync_once(&app, &service, &league));
+        let interval = service.league().map(|league| sync_once(app, service, &league));
         let received = match interval {
             Some(interval) => wake.recv_timeout(interval),
             None => wake.recv().map_err(|_| RecvTimeoutError::Disconnected),
@@ -247,7 +314,7 @@ fn run(app: AppHandle, wake: Receiver<()>) {
 }
 
 /// Одна проверка лиги; возвращает, через сколько проверить снова.
-fn sync_once(app: &AppHandle, service: &PricesService, league: &str) -> Duration {
+fn sync_once(app: &AppHandle, service: &GamePrices, league: &str) -> Duration {
     // Сменили лигу — сначала её кэш, чтобы цены были сразу.
     let needs_cache = service.inner.lock().unwrap().board.is_none();
     if needs_cache {
@@ -267,7 +334,7 @@ fn sync_once(app: &AppHandle, service: &PricesService, league: &str) -> Duration
     publish(app, service);
 
     let api = app.state::<Arc<Api>>().inner().clone();
-    let mut call = Call::get(format!("/v1/prices/{}", encode_segment(league))).timeout(TIMEOUT);
+    let mut call = Call::get(format!("{}/{}", service.endpoint(), encode_segment(league))).timeout(TIMEOUT);
     if let Some(etag) = service.board().and_then(|b| b.etag.clone()) {
         call = call.if_none_match(etag);
     }
@@ -315,7 +382,7 @@ fn sync_once(app: &AppHandle, service: &PricesService, league: &str) -> Duration
     if failed { RETRY } else { REFRESH }
 }
 
-fn set_board(service: &PricesService, league: &str, board: Board, source: PricesSource) {
+fn set_board(service: &GamePrices, league: &str, board: Board, source: PricesSource) {
     let mut inner = service.inner.lock().unwrap();
     if inner.status.league.as_deref() != Some(league) {
         return;
@@ -328,7 +395,7 @@ fn set_board(service: &PricesService, league: &str, board: Board, source: Prices
 }
 
 /// Статус с курсом divine: справочник может прийти позже цен, поэтому курс считается при отправке.
-fn publish(app: &AppHandle, service: &PricesService) {
+fn publish(app: &AppHandle, service: &GamePrices) {
     let mut status = service.status();
     set_divine(&mut status, app, service);
     {
@@ -339,17 +406,19 @@ fn publish(app: &AppHandle, service: &PricesService) {
     let _ = app.emit(EVENT, status);
 }
 
-/// Курс и ключ истории Divine Orb в текущей лиге (по справочнику, `tradeId = divine`).
-fn set_divine(status: &mut PricesStatus, app: &AppHandle, service: &PricesService) {
+/// Курс и ключ истории Divine Orb в текущей лиге (по справочнику игры, `tradeId = divine`).
+fn set_divine(status: &mut PricesStatus, app: &AppHandle, service: &GamePrices) {
     let divine = divine_price(app, service);
     status.divine_chaos = divine.map(|(chaos, _)| chaos);
     status.divine_price_key_id = divine.map(|(_, key)| key);
 }
 
-fn divine_price(app: &AppHandle, service: &PricesService) -> Option<(f64, i64)> {
-    let catalog = app.state::<DatasetService>().catalog()?;
-    let divine = catalog.by_trade_id("divine")?;
-    service.board()?.get(&divine.id, "").map(|p| (p.chaos_value, p.price_key_id))
+fn divine_price(app: &AppHandle, service: &GamePrices) -> Option<(f64, i64)> {
+    let divine_id = match service.game {
+        Game::Poe1 => app.state::<DatasetService>().catalog()?.by_trade_id("divine")?.id.clone(),
+        Game::Poe2 => app.try_state::<Poe2DatasetService>()?.catalog()?.by_trade_id("divine")?.id.clone(),
+    };
+    service.board()?.get(&divine_id, "").map(|p| (p.chaos_value, p.price_key_id))
 }
 
 /// Сегмент пути: всё, кроме `[A-Za-z0-9-._~]`, — в `%XX` (`Hardcore Allflame` → `Hardcore%20Allflame`).
@@ -369,56 +438,47 @@ fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// `invoke("prices_status")`.
+/// `invoke("prices_status", { game })`; без `game` — PoE1.
 #[tauri::command]
-pub fn prices_status(app: AppHandle, service: State<PricesService>) -> PricesStatus {
+pub fn prices_status(app: AppHandle, poe1: State<PricesService>, poe2: State<Poe2PricesService>, game: Option<Game>) -> PricesStatus {
+    let service = pick(game, &poe1, &poe2);
     let mut status = service.status();
-    set_divine(&mut status, &app, &service);
+    set_divine(&mut status, &app, service);
     status
 }
 
-/// Текущая лига интерфейса; `null` — не выбрана. Та же лига — ничего не делает.
+/// Текущая лига интерфейса для игры; `null` — не выбрана. Та же лига — ничего не делает.
 #[tauri::command]
-pub fn prices_set_league(app: AppHandle, service: State<PricesService>, league: Option<String>) {
+pub fn prices_set_league(app: AppHandle, poe1: State<PricesService>, poe2: State<Poe2PricesService>, league: Option<String>, game: Option<Game>) {
+    let service = pick(game, &poe1, &poe2);
     {
         let mut inner = service.inner.lock().unwrap();
         if inner.status.league == league {
             return;
         }
-        inner.status = PricesStatus {
-            state: if league.is_some() { PricesState::Loading } else { PricesState::Idle },
-            league,
-            syncing: false,
-            count: 0,
-            newest_update: None,
-            divine_chaos: None,
-            divine_price_key_id: None,
-            source: None,
-            checked_at: None,
-            error: None,
-        };
+        inner.status = idle_status(service.game, league);
         inner.board = None;
     }
-    publish(&app, &service);
+    publish(&app, service);
     service.wake();
 }
 
-/// Обновить цены сейчас.
+/// Обновить цены игры сейчас.
 #[tauri::command]
-pub fn prices_refresh(service: State<PricesService>) {
-    service.wake();
+pub fn prices_refresh(poe1: State<PricesService>, poe2: State<Poe2PricesService>, game: Option<Game>) {
+    pick(game, &poe1, &poe2).wake();
 }
 
-/// Цена ключа в текущей лиге.
+/// Цена ключа в текущей лиге игры.
 #[tauri::command]
-pub fn price_get(service: State<PricesService>, item_id: String, variant_key: String) -> Option<Price> {
-    service.board().and_then(|b| b.get(&item_id, &variant_key).cloned())
+pub fn price_get(poe1: State<PricesService>, poe2: State<Poe2PricesService>, item_id: String, variant_key: String, game: Option<Game>) -> Option<Price> {
+    pick(game, &poe1, &poe2).board().and_then(|b| b.get(&item_id, &variant_key).cloned())
 }
 
-/// Все варианты предмета, у которых есть цена в текущей лиге.
+/// Все варианты предмета, у которых есть цена в текущей лиге игры.
 #[tauri::command]
-pub fn price_variants(service: State<PricesService>, item_id: String) -> Vec<Price> {
-    service.board().map(|b| b.variants(&item_id).into_iter().cloned().collect()).unwrap_or_default()
+pub fn price_variants(poe1: State<PricesService>, poe2: State<Poe2PricesService>, item_id: String, game: Option<Game>) -> Vec<Price> {
+    pick(game, &poe1, &poe2).variants(&item_id)
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize, TS)]
@@ -436,6 +496,7 @@ pub enum HistoryRange {
 #[ts(export)]
 pub struct HistoryPoint {
     pub at: String,
+    #[serde(alias = "exaltedValue")]
     pub chaos_value: f64,
     pub min: f64,
     pub max: f64,
@@ -463,12 +524,16 @@ pub struct PriceHistory {
 
 /// История цены ключа в лиге. Без кэша: нужна по запросу.
 #[tauri::command]
-pub async fn price_history(api: State<'_, Arc<Api>>, league: String, price_key_id: i64, range: HistoryRange) -> Result<PriceHistory, String> {
+pub async fn price_history(api: State<'_, Arc<Api>>, league: String, price_key_id: i64, range: HistoryRange, game: Option<Game>) -> Result<PriceHistory, String> {
     let range_param = match range {
         HistoryRange::Week => "week",
         HistoryRange::All => "all",
     };
-    let call = Call::get(format!("/v1/prices/{}/history/{price_key_id}", encode_segment(&league))).query("range", range_param).timeout(TIMEOUT);
+    let prefix = match game.unwrap_or(Game::Poe1) {
+        Game::Poe1 => "/v1/prices",
+        Game::Poe2 => "/v1/poe2/prices",
+    };
+    let call = Call::get(format!("{prefix}/{}/history/{price_key_id}", encode_segment(&league))).query("range", range_param).timeout(TIMEOUT);
     let api = api.inner().clone();
     let reply = tauri::async_runtime::spawn_blocking(move || api.send::<PriceHistory>(call)).await.map_err(|e| e.to_string())?;
     match reply {

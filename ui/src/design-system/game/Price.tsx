@@ -38,10 +38,14 @@ export function formatPriceAmount(price: PriceAmount, unit: "abbr" | "short" = "
   return units === null ? `${formatAmount(price.amount)} ${label}` : `${formatUnits(units)} / ${label}`;
 }
 
-// Валюта отображения (shared/docs/price-currency.md). Цены хранятся и считаются в chaos,
-// валюта выбирается только при показе — по режиму и курсу divine текущей лиги.
+// Валюта отображения (shared/docs/price-currency.md). Цены хранятся и считаются в базовой валюте
+// игры — chaos в PoE1, exalted в PoE2, — валюта выбирается только при показе — по режиму и курсу
+// divine текущей лиги. Режим `chaos` значит «в базовой валюте».
 
-/** `auto` — до 1 divine в chaos, дороже в divine; `both` — основная по правилу `auto` и пересчёт в другую. */
+/** Базовая валюта цен игры: в ней сервер считает цены и курс divine. */
+export type BaseCurrency = "chaos" | "exalted";
+
+/** `auto` — до 1 divine в базовой валюте, дороже в divine; `both` — основная по правилу `auto` и пересчёт в другую. */
 export type PriceMode = "auto" | "chaos" | "divine" | "both";
 
 export const PRICE_MODES: Record<PriceMode, { label: string; hint: string }> = {
@@ -51,11 +55,18 @@ export const PRICE_MODES: Record<PriceMode, { label: string; hint: string }> = {
   both: { label: "Обе", hint: "цена и пересчёт" },
 };
 
+/** Подпись и пояснение режима для базовой валюты: в PoE2 режим `chaos` — «Exalted». */
+export function priceModeText(mode: PriceMode, base: BaseCurrency = "chaos"): { label: string; hint: string } {
+  const text = PRICE_MODES[mode];
+  if (base === "chaos") return text;
+  return { label: mode === "chaos" ? "Exalted" : text.label, hint: text.hint.replace("chaos", base) };
+}
+
 export type DisplayedPrice = { primary: PriceAmount; secondary: PriceAmount | null };
 
-/** Во что показать цену в chaos. Без курса — всегда chaos без пересчёта. */
-export function displayPrice(chaos: number, divineChaos: number | null | undefined, mode: PriceMode): DisplayedPrice {
-  const inChaos: PriceAmount = { amount: chaos, currency: "chaos" };
+/** Во что показать цену в базовой валюте. Без курса — всегда в ней без пересчёта. */
+export function displayPrice(chaos: number, divineChaos: number | null | undefined, mode: PriceMode, base: BaseCurrency = "chaos"): DisplayedPrice {
+  const inChaos: PriceAmount = { amount: chaos, currency: base };
   if (!divineChaos || divineChaos <= 0 || mode === "chaos") return { primary: inChaos, secondary: null };
   const inDivine: PriceAmount = { amount: chaos / divineChaos, currency: "divine" };
   if (mode === "divine") return { primary: inDivine, secondary: null };
@@ -65,25 +76,35 @@ export function displayPrice(chaos: number, divineChaos: number | null | undefin
 }
 
 /** Сумма (стопка, итог) строкой — всегда числом, без «N / валюта»: `3.5 chaos`, `0.02 chaos`, `1.2 divine`. */
-export function totalPriceText(chaos: number, divineChaos: number | null | undefined, mode: PriceMode): string {
-  const { primary } = displayPrice(chaos, divineChaos, mode === "both" ? "auto" : mode);
+export function totalPriceText(chaos: number, divineChaos: number | null | undefined, mode: PriceMode, base: BaseCurrency = "chaos"): string {
+  const { primary } = displayPrice(chaos, divineChaos, mode === "both" ? "auto" : mode, base);
   return `${formatAmount(primary.amount)} ${CURRENCY[primary.currency].short}`;
 }
 
 /** Цена строкой: `120 c`, `1.25 div`, `20 / c`, в режиме «обе» — `1.25 div (262 c)`. */
-export function priceText(chaos: number, divineChaos: number | null | undefined, mode: PriceMode): string {
-  const { primary, secondary } = displayPrice(chaos, divineChaos, mode);
+export function priceText(chaos: number, divineChaos: number | null | undefined, mode: PriceMode, base: BaseCurrency = "chaos"): string {
+  const { primary, secondary } = displayPrice(chaos, divineChaos, mode, base);
   return secondary ? `${formatPriceAmount(primary)} (${formatPriceAmount(secondary)})` : formatPriceAmount(primary);
 }
 
-type PriceDisplay = { mode: PriceMode; divineChaos: number | null };
+type PriceDisplay = { mode: PriceMode; divineChaos: number | null; base: BaseCurrency };
 
 /** Без провайдера — всё в chaos (витрина, тесты). */
-const PriceDisplayContext = createContext<PriceDisplay>({ mode: "chaos", divineChaos: null });
+const PriceDisplayContext = createContext<PriceDisplay>({ mode: "chaos", divineChaos: null, base: "chaos" });
 
-/** Режим показа и курс divine для всего дерева; приложение берёт их из настройки и статуса цен. */
-export function PriceDisplayProvider({ mode, divineChaos, children }: { mode: PriceMode; divineChaos: number | null | undefined; children: ReactNode }) {
-  const value = useMemo(() => ({ mode, divineChaos: divineChaos ?? null }), [mode, divineChaos]);
+/** Режим показа, курс divine и базовая валюта для всего дерева; приложение берёт их из настройки и статуса цен. */
+export function PriceDisplayProvider({
+  mode,
+  divineChaos,
+  base = "chaos",
+  children,
+}: {
+  mode: PriceMode;
+  divineChaos: number | null | undefined;
+  base?: BaseCurrency;
+  children: ReactNode;
+}) {
+  const value = useMemo(() => ({ mode, divineChaos: divineChaos ?? null, base }), [mode, divineChaos, base]);
   return <PriceDisplayContext.Provider value={value}>{children}</PriceDisplayContext.Provider>;
 }
 
@@ -92,12 +113,15 @@ export function usePriceDisplay(): PriceDisplay {
 }
 
 /**
- * Форматер цены в chaos по текущему режиму — для подсказок, `title`, пунктов списков.
+ * Форматер цены в базовой валюте по текущему режиму — для подсказок, `title`, пунктов списков.
  * `compact` — без пересчёта в режиме «обе», для узких колонок.
  */
 export function usePriceText(): (chaos: number, compact?: boolean) => string {
-  const { mode, divineChaos } = usePriceDisplay();
-  return useCallback((chaos: number, compact?: boolean) => priceText(chaos, divineChaos, compact && mode === "both" ? "auto" : mode), [mode, divineChaos]);
+  const { mode, divineChaos, base } = usePriceDisplay();
+  return useCallback(
+    (chaos: number, compact?: boolean) => priceText(chaos, divineChaos, compact && mode === "both" ? "auto" : mode, base),
+    [mode, divineChaos, base],
+  );
 }
 
 /** Картинки валют для всего дерева: приложение берёт их из справочника, без провайдера — круги с буквой. */
@@ -195,8 +219,8 @@ export type MarketPriceProps = Omit<PriceProps, "price"> & {
 
 /** Цена из chaos в валюте, выбранной пользователем: основная + пересчёт в режиме «обе». */
 export function MarketPrice({ chaos, approx, size = "lg", layout = "inline", className, conversionClassName, compact }: MarketPriceProps) {
-  const { mode, divineChaos } = usePriceDisplay();
-  const { primary, secondary } = displayPrice(chaos, divineChaos, compact && mode === "both" ? "auto" : mode);
+  const { mode, divineChaos, base } = usePriceDisplay();
+  const { primary, secondary } = displayPrice(chaos, divineChaos, compact && mode === "both" ? "auto" : mode, base);
   const main = <Price price={primary} approx={approx} size={size} />;
   if (!secondary) return className ? <span className={className}>{main}</span> : main;
   return (

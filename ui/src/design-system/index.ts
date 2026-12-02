@@ -56,6 +56,8 @@ export {
   formatUnits,
   unitsPerCurrency,
   type PriceMode,
+  type BaseCurrency,
+  priceModeText,
   type DisplayedPrice,
   type MarketPriceProps,
 } from "./game/Price";

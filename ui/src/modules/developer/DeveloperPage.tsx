@@ -867,7 +867,7 @@ function PricesProbe() {
             </dl>
           </CardSection>
           <CardSection>
-            <Button icon={RefreshCw} onClick={refreshPrices} disabled={!inTauri || status?.syncing}>
+            <Button icon={RefreshCw} onClick={() => refreshPrices()} disabled={!inTauri || status?.syncing}>
               {status?.syncing ? "Обновляем…" : "Обновить сейчас"}
             </Button>
           </CardSection>

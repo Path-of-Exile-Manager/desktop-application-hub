@@ -4,7 +4,11 @@ import type { PriceSource } from "./PriceSource";
 /**
  * Цена одного источника.
  */
-export type SourcePrice = { source: PriceSource, chaosValue: number, 
+export type SourcePrice = { source: PriceSource, 
+/**
+ * В базовой валюте игры (PoE2: `exaltedValue` сервера).
+ */
+chaosValue: number, 
 /**
  * Лотов за значением; `null` — источник не сообщает.
  */
