@@ -32,7 +32,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use chrono::{DateTime, Local, NaiveDateTime, SecondsFormat, TimeZone, Utc};
 use farm_engine::{BossData, BossGroup, DropRef};
 use game_log::{parse_line, path as log_path, BossArena, BossRun, RunEvent, RunState, RunTracker, Start, Tail, TrackerOptions};
-use game_window::GameState;
+use game_window::{GameKind, GameState};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
@@ -427,7 +427,8 @@ impl Worker {
         if let Some(manual) = settings.path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
             return (Some(PathBuf::from(manual)), Some(FarmLogPathSource::Manual));
         }
-        let pid = game.window.as_ref().filter(|_| game.state == GameState::Running).map(|w| w.pid);
+        // Only PoE1 writes the log this journal reads; a PoE2 window is not «the game» here.
+        let pid = game.window.as_ref().filter(|w| game.state == GameState::Running && w.kind == GameKind::Poe1).map(|w| w.pid);
         if let Some(pid) = pid {
             let due = self.game_pid != Some(pid) || (self.game_log.is_none() && self.game_checked.is_none_or(|at| at.elapsed() >= GAME_CHECK));
             if due {

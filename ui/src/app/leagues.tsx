@@ -4,47 +4,74 @@ import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { LeagueSelect, type League as LeagueOption } from "@/design-system";
+import type { Game } from "@/generated/Game";
 import type { League } from "@/generated/League";
 import type { LeaguesStatus } from "@/generated/LeaguesStatus";
+import { useCurrentGame } from "./current-game";
 import { inTauri } from "./window";
 
-// Лиги. Список и кэш — в ядре (src-tauri/src/leagues.rs), событие `leagues-status`.
-// Какая лига текущая, сервер не говорит: выбор пользователя хранится здесь, а пока его нет
-// (или выбранная лига закончилась) — лига по умолчанию (`defaultLeague`).
+// Лиги обеих игр. Списки и кэш — в ядре (src-tauri/src/leagues.rs), событие `leagues-status`
+// (в нём `game`). Какая лига текущая, сервер не говорит: выбор пользователя хранится здесь, свой
+// у каждой игры, а пока его нет (или выбранная лига закончилась) — лига по умолчанию (`defaultLeague`).
+// Модули PoE1 берут лигу PoE1 (`useCurrentLeague()`), выбор в шапке — лигу текущей игры.
 
 export type { League, LeaguesStatus };
 
 /** Для предпросмотра в браузере (`pnpm dev` без Tauri). */
-const DEMO_LEAGUES: League[] = [
-  { id: "Allflame", name: "Allflame", kind: "CHALLENGE", hardcore: false, startAt: "2026-07-24T20:00:00.000Z", endAt: null, pricesTracked: true },
-  { id: "Hardcore Allflame", name: "Hardcore Allflame", kind: "CHALLENGE", hardcore: true, startAt: "2026-07-24T20:00:00.000Z", endAt: null, pricesTracked: false },
-  { id: "Standard", name: "Standard", kind: "PERMANENT", hardcore: false, startAt: null, endAt: null, pricesTracked: false },
-];
+const DEMO_LEAGUES: Record<Game, League[]> = {
+  poe1: [
+    { id: "Allflame", name: "Allflame", kind: "CHALLENGE", hardcore: false, startAt: "2026-07-24T20:00:00.000Z", endAt: null, pricesTracked: true },
+    { id: "Hardcore Allflame", name: "Hardcore Allflame", kind: "CHALLENGE", hardcore: true, startAt: "2026-07-24T20:00:00.000Z", endAt: null, pricesTracked: false },
+    { id: "Standard", name: "Standard", kind: "PERMANENT", hardcore: false, startAt: null, endAt: null, pricesTracked: false },
+  ],
+  poe2: [
+    { id: "Runes of Aldur", name: "Runes of Aldur", kind: "CHALLENGE", hardcore: false, startAt: null, endAt: null, pricesTracked: false },
+    { id: "HC Runes of Aldur", name: "HC Runes of Aldur", kind: "CHALLENGE", hardcore: true, startAt: null, endAt: null, pricesTracked: false },
+    { id: "Standard", name: "Standard", kind: "PERMANENT", hardcore: false, startAt: null, endAt: null, pricesTracked: false },
+  ],
+};
 
 /** Один и тот же пустой список: селектор zustand с новым массивом на каждый вызов зацикливает рендер. */
 const NO_LEAGUES: League[] = [];
 
-export const useLeagues = create<{ status: LeaguesStatus | null }>(() => ({ status: null }));
+export const useLeagues = create<{ statuses: Record<Game, LeaguesStatus | null> }>(() => ({ statuses: { poe1: null, poe2: null } }));
 
-/** Лига, выбранная пользователем; сохраняется между запусками. `null` — по умолчанию. */
-export const useLeagueChoice = create<{ selectedId: string | null; select: (id: string) => void }>()(
-  persist((set) => ({ selectedId: null, select: (id) => set({ selectedId: id }) }), { name: "poe-manager.league", version: 1 }),
+const setStatus = (status: LeaguesStatus) => useLeagues.setState((s) => ({ statuses: { ...s.statuses, [status.game]: status } }));
+
+/** Лига, выбранная пользователем в каждой игре; сохраняется между запусками. `null` — по умолчанию. */
+export const useLeagueChoice = create<{ selectedId: Record<Game, string | null>; select: (game: Game, id: string) => void }>()(
+  persist(
+    (set) => ({
+      selectedId: { poe1: null, poe2: null },
+      select: (game, id) => set((s) => ({ selectedId: { ...s.selectedId, [game]: id } })),
+    }),
+    {
+      name: "poe-manager.league",
+      version: 2,
+      // v1 хранил одну лигу — это лига PoE1.
+      migrate: (persisted, version) => {
+        const p = (persisted ?? {}) as { selectedId?: unknown };
+        if (version < 2) return { selectedId: { poe1: typeof p.selectedId === "string" ? p.selectedId : null, poe2: null } };
+        return p as { selectedId: Record<Game, string | null> };
+      },
+    },
+  ),
 );
 
-/** Подписка на список лиг от ядра. Ставится один раз в корне приложения. */
+/** Подписка на списки лиг от ядра. Ставится один раз в корне приложения. */
 export function useLeaguesStatusSync() {
   useEffect(() => {
     if (!inTauri) {
-      useLeagues.setState({ status: { leagues: DEMO_LEAGUES, source: "cache", syncing: false, checkedAt: null, error: null } });
+      for (const game of GAMES) setStatus({ game, leagues: DEMO_LEAGUES[game], source: "cache", syncing: false, checkedAt: null, error: null });
       return;
     }
     let unlisten: (() => void) | undefined;
     let disposed = false;
-    listen<LeaguesStatus>("leagues-status", (e) => useLeagues.setState({ status: e.payload })).then((fn) => {
+    listen<LeaguesStatus>("leagues-status", (e) => setStatus(e.payload)).then((fn) => {
       if (disposed) fn();
       else unlisten = fn;
     });
-    invoke<LeaguesStatus>("leagues_status").then((status) => useLeagues.setState({ status }));
+    for (const game of GAMES) invoke<LeaguesStatus>("leagues_status", { game }).then(setStatus);
     return () => {
       disposed = true;
       unlisten?.();
@@ -52,8 +79,10 @@ export function useLeaguesStatusSync() {
   }, []);
 }
 
-export function refreshLeagues() {
-  if (inTauri) void invoke("leagues_refresh");
+const GAMES: Game[] = ["poe1", "poe2"];
+
+export function refreshLeagues(game: Game = "poe1") {
+  if (inTauri) void invoke("leagues_refresh", { game });
 }
 
 const time = (iso: string | null) => (iso ? Date.parse(iso) : NaN);
@@ -95,22 +124,23 @@ export function selectableLeagues(leagues: League[], now: number): League[] {
     );
 }
 
-/** Текущая лига: выбранная пользователем, если она ещё идёт, иначе по умолчанию. */
-export function useCurrentLeague(): League | null {
-  const leagues = useLeagues((s) => s.status?.leagues ?? NO_LEAGUES);
-  const selectedId = useLeagueChoice((s) => s.selectedId);
+/** Текущая лига игры (по умолчанию PoE1): выбранная пользователем, если она ещё идёт, иначе по умолчанию. */
+export function useCurrentLeague(game: Game = "poe1"): League | null {
+  const leagues = useLeagues((s) => s.statuses[game]?.leagues ?? NO_LEAGUES);
+  const selectedId = useLeagueChoice((s) => s.selectedId[game]);
   const now = Date.now();
   const selected = leagues.find((l) => l.id === selectedId);
   return selected && isActive(selected, now) ? selected : defaultLeague(leagues, now);
 }
 
-/** Выбор лиги в шапке. Пока списка нет (первый запуск без сети) — ничего. */
+/** Выбор лиги текущей игры в шапке. Пока списка нет (первый запуск без сети) — ничего. */
 export function LeaguePicker() {
-  const leagues = useLeagues((s) => s.status?.leagues ?? NO_LEAGUES);
-  const current = useCurrentLeague();
+  const game = useCurrentGame();
+  const leagues = useLeagues((s) => s.statuses[game]?.leagues ?? NO_LEAGUES);
+  const current = useCurrentLeague(game);
   const select = useLeagueChoice((s) => s.select);
   if (!current) return null;
-  return <LeagueSelect leagues={selectableLeagues(leagues, Date.now()).map(toOption)} value={current.id} onValueChange={select} />;
+  return <LeagueSelect leagues={selectableLeagues(leagues, Date.now()).map(toOption)} value={current.id} onValueChange={(id) => select(game, id)} />;
 }
 
 /** Пункт меню выбора лиги в шапке. */

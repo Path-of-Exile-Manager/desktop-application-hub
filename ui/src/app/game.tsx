@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Monitor, MonitorOff, MonitorX, ShieldAlert } from "lucide-react";
+import { Monitor, MonitorOff, ShieldAlert } from "lucide-react";
 import { create } from "zustand";
 import type { StatusItem } from "@/design-system";
 import { inTauri } from "./window";
@@ -25,7 +25,8 @@ export type GameWindow = {
 };
 
 export type GameStatus = {
-  state: "notRunning" | "running" | "unsupported";
+  /** `running` — найдено окно PoE1 или PoE2 (`window.kind`): запущены обе — то, что на переднем плане. */
+  state: "notRunning" | "running";
   window: GameWindow | null;
   appElevated: boolean;
 };
@@ -129,14 +130,7 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
   const where = `${MODE_LABEL[w.mode]} · ${w.client.width}×${w.client.height}`;
   const process = `${w.exe ?? "процесс"} · PID ${w.pid}`;
 
-  if (s.state === "unsupported")
-    return {
-      ...base,
-      status: "warning",
-      icon: MonitorX,
-      label: "Запущен Path of Exile 2",
-      details: <Details title="Path of Exile 2 не поддерживается" lines={["poe-manager работает только с Path of Exile 1.", process]} />,
-    };
+  const name = w.kind === "poe2" ? "Path of Exile 2" : "Path of Exile";
 
   if (inputBlocked(s))
     return {
@@ -170,11 +164,23 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
       ),
     };
 
+  const found = w.kind === "poe2" ? "PoE 2 найден" : "Игра найдена";
   return {
     ...base,
     status: "success",
     icon: Monitor,
-    label: w.mode === "minimized" ? "Игра найдена · свёрнута" : "Игра найдена",
-    details: <Details title="Окно игры найдено" lines={[`Path of Exile · ${where}`, process, w.focused ? "Сейчас в фокусе" : "Сейчас в фоне"]} />,
+    label: w.mode === "minimized" ? `${found} · свёрнута` : found,
+    details: (
+      <Details
+        title="Окно игры найдено"
+        lines={[
+          `${name} · ${where}`,
+          process,
+          w.focused ? "Сейчас в фокусе" : "Сейчас в фоне",
+          // Горячие клавиши и оверлей пока только для PoE1 (поддержка PoE2 — по фазам, shared/docs/poe2-research.md).
+          ...(w.kind === "poe2" ? ["Горячие клавиши пока работают только в Path of Exile 1."] : []),
+        ]}
+      />
+    ),
   };
 }

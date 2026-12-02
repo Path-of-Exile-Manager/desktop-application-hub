@@ -1147,7 +1147,7 @@ function RawDataCard({ initialTab = "game", className }: { initialTab?: string; 
   const server = useServer((s) => s.status);
   const extension = useExtension((s) => s.status);
   const discord = useDiscord((s) => s.status);
-  const leagues = useLeagues((s) => s.status);
+  const leagues = useLeagues((s) => s.statuses);
   const [tab, setTab] = useState(initialTab);
   const json = (v: unknown) => (
     <pre className="h-full overflow-auto font-mono text-caption whitespace-pre-wrap text-text-secondary">

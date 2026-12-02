@@ -1,7 +1,9 @@
 //! Поиск окна Path of Exile и его состояние.
 //!
 //! Окно клиента PoE (и PoE1, и PoE2) имеет класс `POEWindowClass`. Отличаем игры по заголовку:
-//! «Path of Exile 2» — вторая часть, любой другой — первая (заголовок у локализованных клиентов тот же).
+//! «Path of Exile 2» — вторая часть, любой другой — первая (заголовок у локализованных клиентов тот же);
+//! запасной признак — папка установки `Path of Exile 2`. Поддерживаются обе игры: работаем с той,
+//! чьё окно на переднем плане (`pick`).
 //!
 //! Модуль без зависимостей от Tauri: его можно проверять `cargo test -p game-window`
 //! и пример `cargo run -p game-window --example fake_poe` (поддельное окно игры).
@@ -11,7 +13,7 @@ use serde::Serialize;
 #[cfg(windows)]
 mod win;
 #[cfg(windows)]
-pub use win::{detect, exe_path, fake};
+pub use win::{detect, detect_after, exe_path, fake};
 
 /// Класс окна клиента Path of Exile.
 pub const WINDOW_CLASS: &str = "POEWindowClass";
@@ -78,10 +80,8 @@ pub struct GameWindow {
 pub enum GameState {
     /// Окна игры нет.
     NotRunning,
-    /// Найден Path of Exile 1.
+    /// Найдено окно игры; какой — `window.kind`.
     Running,
-    /// Найден только Path of Exile 2 — его не поддерживаем.
-    Unsupported,
 }
 
 /// Итог проверки: то, что видит интерфейс.
@@ -115,6 +115,16 @@ pub fn kind_from_title(title: &str) -> GameKind {
     }
 }
 
+/// Какая это игра — по заголовку, а если он ничего не говорит, по папке установки
+/// (`…\Path of Exile 2\PathOfExile.exe`): у обеих игр одинаковый класс окна и похожие имена exe.
+pub fn kind_of(title: &str, exe_path: Option<&std::path::Path>) -> GameKind {
+    let in_poe2_folder = exe_path
+        .and_then(|path| path.parent())
+        .and_then(|dir| dir.file_name())
+        .is_some_and(|name| name.to_string_lossy().trim().eq_ignore_ascii_case("Path of Exile 2"));
+    if in_poe2_folder { GameKind::Poe2 } else { kind_from_title(title) }
+}
+
 /// Признаки окна, по которым определяется режим.
 #[derive(Debug, Clone, Copy)]
 pub struct ModeInput {
@@ -140,16 +150,17 @@ pub fn detect_mode(m: ModeInput) -> WindowMode {
     }
 }
 
-/// Из всех найденных окон выбирает то, с которым работаем: PoE1 главнее PoE2.
-pub fn pick(windows: Vec<GameWindow>, app_elevated: bool) -> GameStatus {
-    let poe1 = windows.iter().find(|w| w.kind == GameKind::Poe1).cloned();
-    let (state, window) = match poe1 {
-        Some(w) => (GameState::Running, Some(w)),
-        None => match windows.into_iter().next() {
-            Some(w) => (GameState::Unsupported, Some(w)),
-            None => (GameState::NotRunning, None),
-        },
-    };
+/// Из всех найденных окон выбирает то, с которым работаем: окно на переднем плане; если такого
+/// нет — игру, с которой работали раньше (`previous`), пока её окно открыто; иначе PoE1, затем любое.
+pub fn pick(windows: Vec<GameWindow>, app_elevated: bool, previous: Option<GameKind>) -> GameStatus {
+    let index = windows
+        .iter()
+        .position(|w| w.focused)
+        .or_else(|| previous.and_then(|kind| windows.iter().position(|w| w.kind == kind)))
+        .or_else(|| windows.iter().position(|w| w.kind == GameKind::Poe1))
+        .or(if windows.is_empty() { None } else { Some(0) });
+    let window = index.and_then(|i| windows.into_iter().nth(i));
+    let state = if window.is_some() { GameState::Running } else { GameState::NotRunning };
     GameStatus { state, window, app_elevated }
 }
 
@@ -190,17 +201,36 @@ mod tests {
     }
 
     #[test]
-    fn picks_poe1_over_poe2() {
-        assert_eq!(pick(vec![], false).state, GameState::NotRunning);
-        assert_eq!(pick(vec![win(GameKind::Poe2)], false).state, GameState::Unsupported);
-        let s = pick(vec![win(GameKind::Poe2), win(GameKind::Poe1)], false);
+    fn kind_by_install_folder() {
+        let poe2 = std::path::Path::new(r"D:\Steam\steamapps\common\Path of Exile 2\PathOfExileSteam.exe");
+        let poe1 = std::path::Path::new(r"D:\Steam\steamapps\common\Path of Exile\PathOfExileSteam.exe");
+        assert_eq!(kind_of("Path of Exile", Some(poe2)), GameKind::Poe2);
+        assert_eq!(kind_of("Path of Exile", Some(poe1)), GameKind::Poe1);
+        assert_eq!(kind_of("Path of Exile 2", None), GameKind::Poe2);
+    }
+
+    #[test]
+    fn picks_the_window_to_work_with() {
+        assert_eq!(pick(vec![], false, None).state, GameState::NotRunning);
+
+        let s = pick(vec![win(GameKind::Poe2)], false, None);
         assert_eq!(s.state, GameState::Running);
-        assert_eq!(s.window.unwrap().kind, GameKind::Poe1);
+        assert_eq!(s.window.unwrap().kind, GameKind::Poe2);
+
+        // Nothing in front: PoE1 first, unless PoE2 is the game we worked with.
+        let both = || vec![win(GameKind::Poe2), win(GameKind::Poe1)];
+        assert_eq!(pick(both(), false, None).window.unwrap().kind, GameKind::Poe1);
+        assert_eq!(pick(both(), false, Some(GameKind::Poe2)).window.unwrap().kind, GameKind::Poe2);
+
+        // The window in front wins.
+        let mut front = both();
+        front[0].focused = true;
+        assert_eq!(pick(front, false, Some(GameKind::Poe1)).window.unwrap().kind, GameKind::Poe2);
     }
 
     #[test]
     fn input_blocked_when_game_is_admin() {
-        let mut s = pick(vec![win(GameKind::Poe1)], false);
+        let mut s = pick(vec![win(GameKind::Poe1)], false, None);
         assert!(!s.input_blocked());
         s.window.as_mut().unwrap().elevated = Some(true);
         assert!(s.input_blocked());

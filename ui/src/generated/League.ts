@@ -2,7 +2,7 @@
 import type { LeagueKind } from "./LeagueKind";
 
 /**
- * Лига, как её отдаёт `GET /v1/leagues`.
+ * Лига, как её отдаёт `GET /v1/leagues` (и `/v1/poe2/leagues` — в том же виде).
  */
 export type League = { 
 /**
@@ -10,11 +10,11 @@ export type League = {
  */
 id: string, name: string, kind: LeagueKind, hardcore: boolean, 
 /**
- * ISO-время; `null` — неизвестно.
+ * ISO-время; `null` — неизвестно (у лиг PoE2 — всегда).
  */
 startAt: string | null, 
 /**
- * ISO-время; `null` — конец не объявлен.
+ * ISO-время; `null` — конец не объявлен. У PoE2 — когда лига пропала из списка.
  */
 endAt: string | null, 
 /**

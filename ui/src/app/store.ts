@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { Item } from "@/design-system";
+import type { Game } from "@/generated/Game";
 
 /**
  * Симуляция состояния из режима разработки: `real` — как есть на самом деле,
@@ -95,6 +96,13 @@ type ShellState = {
   /** Команды чата по горячим клавишам; работают, когда игра в фокусе. */
   chatCommands: ChatCommandSetting[];
   holdClick: HoldClickSetting;
+  /**
+   * Игра, для которой показано приложение (переключатель в шапке). Пока модулей PoE2 нет,
+   * PoE2 доступна только в режиме разработчика (`useCurrentGame`, shared/docs/poe2-research.md).
+   */
+  game: Game;
+  /** Переключать игру самому, когда на передний план выходит окно другой игры. По умолчанию да. */
+  autoSwitchGame: boolean;
 
   openModule: (id: string) => void;
   setSim: (target: SimTarget, value: Sim) => void;
@@ -110,6 +118,8 @@ type ShellState = {
   setChatCommands: (commands: ChatCommandSetting[]) => void;
   setHoldClick: (patch: Partial<HoldClickSetting>) => void;
   setFarmLog: (patch: Partial<FarmLogSetting>) => void;
+  setGame: (game: Game) => void;
+  setAutoSwitchGame: (v: boolean) => void;
 };
 
 export type FarmLogSetting = { enabled: boolean; path: string | null; character: string };
@@ -139,6 +149,8 @@ export const useShell = create<ShellState>()(
       chatCommands: DEFAULT_CHAT_COMMANDS,
       holdClick: DEFAULT_HOLD_CLICK,
       farmLog: DEFAULT_FARM_LOG,
+      game: "poe1",
+      autoSwitchGame: true,
 
       openModule: (activeModule) => set({ activeModule }),
       setSim: (target, value) => set((s) => ({ sim: { ...s.sim, [target]: value } })),
@@ -156,6 +168,8 @@ export const useShell = create<ShellState>()(
       setChatCommands: (chatCommands) => set({ chatCommands }),
       setHoldClick: (patch) => set((s) => ({ holdClick: { ...s.holdClick, ...patch } })),
       setFarmLog: (patch) => set((s) => ({ farmLog: { ...s.farmLog, ...patch } })),
+      setGame: (game) => set({ game }),
+      setAutoSwitchGame: (autoSwitchGame) => set({ autoSwitchGame }),
     }),
     {
       name: "poe-manager.shell",
@@ -178,6 +192,8 @@ export const useShell = create<ShellState>()(
         discordPresence: s.discordPresence,
         marketHelp: s.marketHelp,
         marketBudget: s.marketBudget,
+        game: s.game,
+        autoSwitchGame: s.autoSwitchGame,
       }),
     },
   ),

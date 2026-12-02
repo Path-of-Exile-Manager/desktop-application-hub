@@ -17,7 +17,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use discord_presence::activity::{Activity, ActivityType, Party};
 use discord_presence::session::{self, Command, Direction, Event, Handle};
 use discord_presence::{config, register};
-use game_window::{GameState, GameStatus};
+use game_window::{GameKind, GameState, GameStatus};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -157,7 +157,8 @@ fn now_ms() -> u64 {
 }
 
 fn game_running(game: &GameStatus) -> bool {
-    game.state == GameState::Running
+    // The status shows PoE1 leagues only; PoE2 comes later.
+    game.state == GameState::Running && game.window.as_ref().is_some_and(|w| w.kind == GameKind::Poe1)
 }
 
 /// Пересчитать, что должно быть в статусе, и отправить в Discord, если изменилось.

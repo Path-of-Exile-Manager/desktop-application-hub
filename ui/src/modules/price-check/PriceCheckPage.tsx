@@ -94,12 +94,12 @@ export function PriceCheckPage() {
           Запустите Path of Exile — приложение найдёт окно само. Предмет можно скопировать в игре (Ctrl+Alt+C) и нажать «Из буфера обмена».
         </Banner>
       )}
-      {game?.state === "unsupported" && (
-        <Banner status="warning" title="Запущен Path of Exile 2">
-          poe-manager работает только с Path of Exile 1.
+      {game?.window?.kind === "poe2" && (
+        <Banner status="warning" title="Сейчас Path of Exile 2">
+          Проверка цен пока работает только с Path of Exile 1.
         </Banner>
       )}
-      {game?.state === "running" && inputBlocked(game) && (
+      {game?.state === "running" && game.window?.kind === "poe1" && inputBlocked(game) && (
         <Banner status="warning" title="Игра запущена от администратора — горячие клавиши не дойдут до неё">
           Запустите игру без прав администратора или poe-manager — от имени администратора.
         </Banner>

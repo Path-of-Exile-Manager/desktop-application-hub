@@ -1,10 +1,12 @@
-//! Лиги: `GET /v1/leagues`, кэш на диске (`leagues.json`), обновление раз в час.
+//! Лиги обеих игр: `GET /v1/leagues` (PoE1) и `GET /v1/poe2/leagues` (PoE2), кэш на диске
+//! (`leagues.json`, `poe2/leagues.json`), обновление раз в час.
 //!
 //! Какая лига текущая, сервер не говорит — её выбирает интерфейс (`ui/src/app/leagues.tsx`):
-//! по умолчанию по эвристике, дальше — выбор пользователя. Ядро только держит свежий список.
+//! по умолчанию по эвристике, дальше — выбор пользователя. Ядро только держит свежие списки.
 //!
-//! Поток `leagues-sync`: при запуске — список из кэша, затем запрос; раз в час, после ошибки —
-//! раз в минуту, сразу — по `leagues_refresh` и когда сервер снова на связи. Событие `leagues-status`.
+//! По потоку на игру (`leagues-sync`, `poe2-leagues-sync`): при запуске — список из кэша, затем
+//! запрос; раз в час, после ошибки — раз в минуту, сразу — по `leagues_refresh` и когда сервер
+//! снова на связи. Событие `leagues-status` (в нём `game`).
 
 use std::fs;
 use std::path::PathBuf;
@@ -18,10 +20,10 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use ts_rs::TS;
 
 use crate::api::{Api, Call, Reply};
+use crate::game::Game;
 use crate::paths::write_atomic;
 
 pub const EVENT: &str = "leagues-status";
-const FILE: &str = "leagues.json";
 const REFRESH: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(60);
 
@@ -39,7 +41,7 @@ pub enum LeagueKind {
     Unknown,
 }
 
-/// Лига, как её отдаёт `GET /v1/leagues`.
+/// Лига, как её отдаёт `GET /v1/leagues` (и `/v1/poe2/leagues` — в том же виде).
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -49,9 +51,9 @@ pub struct League {
     pub name: String,
     pub kind: LeagueKind,
     pub hardcore: bool,
-    /// ISO-время; `null` — неизвестно.
+    /// ISO-время; `null` — неизвестно (у лиг PoE2 — всегда).
     pub start_at: Option<String>,
-    /// ISO-время; `null` — конец не объявлен.
+    /// ISO-время; `null` — конец не объявлен. У PoE2 — когда лига пропала из списка.
     pub end_at: Option<String>,
     /// Хотя бы один источник цен включён в админке.
     pub prices_tracked: bool,
@@ -71,6 +73,7 @@ pub enum LeaguesSource {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LeaguesStatus {
+    pub game: Game,
     pub leagues: Vec<League>,
     pub source: Option<LeaguesSource>,
     pub syncing: bool,
@@ -80,70 +83,111 @@ pub struct LeaguesStatus {
     pub error: Option<String>,
 }
 
-pub struct LeaguesService {
+/// Список лиг одной игры и как его обновлять.
+struct GameLeagues {
     status: Mutex<LeaguesStatus>,
     wake: Mutex<Sender<()>>,
 }
 
+pub struct LeaguesService {
+    poe1: GameLeagues,
+    poe2: GameLeagues,
+}
+
 impl LeaguesService {
-    pub fn status(&self) -> LeaguesStatus {
-        self.status.lock().unwrap().clone()
+    fn of(&self, game: Game) -> &GameLeagues {
+        match game {
+            Game::Poe1 => &self.poe1,
+            Game::Poe2 => &self.poe2,
+        }
     }
 
-    /// Обновить список сейчас.
+    pub fn status(&self, game: Game) -> LeaguesStatus {
+        self.of(game).status.lock().unwrap().clone()
+    }
+
+    /// Обновить списки обеих игр сейчас.
     pub fn wake(&self) {
-        let _ = self.wake.lock().unwrap().send(());
+        for game in Game::ALL {
+            self.wake_game(game);
+        }
+    }
+
+    fn wake_game(&self, game: Game) {
+        let _ = self.of(game).wake.lock().unwrap().send(());
+    }
+}
+
+/// Путь API, файл кэша (от корня данных приложения) и имя потока.
+fn source(game: Game) -> (&'static str, &'static str, &'static str) {
+    match game {
+        Game::Poe1 => ("/v1/leagues", "leagues.json", "leagues-sync"),
+        Game::Poe2 => ("/v1/poe2/leagues", "poe2/leagues.json", "poe2-leagues-sync"),
     }
 }
 
 pub fn start(app: &AppHandle, app_root: &std::path::Path) {
-    let (tx, rx) = mpsc::channel();
-    let status = LeaguesStatus { leagues: Vec::new(), source: None, syncing: false, checked_at: None, error: None };
-    app.manage(LeaguesService { status: Mutex::new(status), wake: Mutex::new(tx) });
+    let mut receivers = Vec::new();
+    let mut channel = |game: Game| {
+        let (tx, rx) = mpsc::channel();
+        receivers.push((game, rx));
+        let status = LeaguesStatus { game, leagues: Vec::new(), source: None, syncing: false, checked_at: None, error: None };
+        GameLeagues { status: Mutex::new(status), wake: Mutex::new(tx) }
+    };
+    let service = LeaguesService { poe1: channel(Game::Poe1), poe2: channel(Game::Poe2) };
+    app.manage(service);
 
-    let file = app_root.join(FILE);
-    let app = app.clone();
-    thread::Builder::new().name("leagues-sync".into()).spawn(move || run(app, file, rx)).expect("spawn leagues sync");
+    for (game, rx) in receivers {
+        let (_, file, thread_name) = source(game);
+        let file = app_root.join(file);
+        let app = app.clone();
+        thread::Builder::new().name(thread_name.into()).spawn(move || run(app, game, file, rx)).expect("spawn leagues sync");
+    }
 }
 
-fn run(app: AppHandle, file: PathBuf, wake: Receiver<()>) {
+fn run(app: AppHandle, game: Game, file: PathBuf, wake: Receiver<()>) {
     let service = app.state::<LeaguesService>();
-    if let Some(leagues) = fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Vec<League>>(&bytes).ok()) {
-        let mut status = service.status.lock().unwrap();
-        status.leagues = leagues;
+    let leagues = service.of(game);
+    let (path, _, _) = source(game);
+    if let Some(cached) = fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Vec<League>>(&bytes).ok()) {
+        let mut status = leagues.status.lock().unwrap();
+        status.leagues = cached;
         status.source = Some(LeaguesSource::Cache);
     }
-    publish(&app, &service);
+    publish(&app, &service, game);
 
     loop {
-        service.status.lock().unwrap().syncing = true;
-        publish(&app, &service);
+        leagues.status.lock().unwrap().syncing = true;
+        publish(&app, &service, game);
 
         let api = app.state::<Arc<Api>>().inner().clone();
-        let result = match api.send::<Vec<League>>(Call::get("/v1/leagues")) {
+        let result = match api.send::<Vec<League>>(Call::get(path)) {
             Ok(Reply::Fresh { value, .. }) => Ok(value),
             // Без If-None-Match сервер 304 не отвечает; на всякий случай — список прежний.
-            Ok(Reply::NotModified { .. }) => Ok(service.status().leagues),
+            Ok(Reply::NotModified { .. }) => Ok(service.status(game).leagues),
             Err(e) => Err(e.message),
         };
         let failed = result.is_err();
         {
-            let mut status = service.status.lock().unwrap();
+            let mut status = leagues.status.lock().unwrap();
             status.syncing = false;
             status.checked_at = Some(now_ms());
             match result {
-                Ok(leagues) => {
-                    if let Ok(bytes) = serde_json::to_vec_pretty(&leagues) {
+                Ok(list) => {
+                    if let Some(dir) = file.parent() {
+                        let _ = fs::create_dir_all(dir);
+                    }
+                    if let Ok(bytes) = serde_json::to_vec_pretty(&list) {
                         let _ = write_atomic(&file, &bytes);
                     }
-                    status.leagues = leagues;
+                    status.leagues = list;
                     status.source = Some(LeaguesSource::Network);
                     status.error = None;
                 }
                 Err(e) => status.error = Some(e),
             }
         }
-        publish(&app, &service);
+        publish(&app, &service, game);
 
         match wake.recv_timeout(if failed { RETRY } else { REFRESH }) {
             Ok(()) | Err(RecvTimeoutError::Timeout) => {}
@@ -152,22 +196,22 @@ fn run(app: AppHandle, file: PathBuf, wake: Receiver<()>) {
     }
 }
 
-fn publish(app: &AppHandle, service: &LeaguesService) {
-    let _ = app.emit(EVENT, service.status());
+fn publish(app: &AppHandle, service: &LeaguesService, game: Game) {
+    let _ = app.emit(EVENT, service.status(game));
 }
 
 fn now_ms() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0)
 }
 
-/// `invoke("leagues_status")`.
+/// `invoke("leagues_status", { game })`.
 #[tauri::command]
-pub fn leagues_status(service: State<LeaguesService>) -> LeaguesStatus {
-    service.status()
+pub fn leagues_status(service: State<LeaguesService>, game: Game) -> LeaguesStatus {
+    service.status(game)
 }
 
-/// Обновить список лиг сейчас.
+/// Обновить список лиг игры сейчас.
 #[tauri::command]
-pub fn leagues_refresh(service: State<LeaguesService>) {
-    service.wake();
+pub fn leagues_refresh(service: State<LeaguesService>, game: Game) {
+    service.wake_game(game);
 }

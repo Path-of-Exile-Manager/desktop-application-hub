@@ -30,6 +30,7 @@ import { useMarketSync } from "@/app/market";
 import { useBuildPriceEventsSync } from "@/app/build-tracking";
 import { datasetStatusItem, NeedConnection, useDataset, useDatasetStatusSync } from "@/app/dataset";
 import { LeaguePicker, useLeaguesStatusSync } from "@/app/leagues";
+import { GameSwitch, useGameAutoSwitch } from "@/app/current-game";
 import { useCaptureSync } from "@/app/appraise";
 import { useGameHotkeysSync } from "@/app/hotkeys";
 import { useAccountStatusSync } from "@/app/account";
@@ -59,6 +60,7 @@ export default function App() {
   const startup = useStartup(SKIP_SPLASH);
 
   useGameStatusSync();
+  useGameAutoSwitch();
   useServerStatusSync();
   useExtensionStatusSync();
   useDiscordStatusSync();
@@ -142,7 +144,12 @@ export default function App() {
         titlebar={
           <TitleBar
             badge={s.developerMode && <DevBadge />}
-            league={<LeaguePicker />}
+            league={
+              <>
+                <GameSwitch />
+                <LeaguePicker />
+              </>
+            }
             currency={<PriceModePicker />}
             onSearchClick={() => s.setPaletteOpen(true)}
             actions={

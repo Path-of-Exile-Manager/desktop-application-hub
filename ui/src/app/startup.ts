@@ -83,7 +83,8 @@ const TASKS: StartupTask[] = [
       // Этот шаг уже настоящий: состояние окна приходит от Rust-ядра.
       const status = useGame.getState().status;
       if (!status) return "—";
-      return status.state === "running" ? "найдено" : status.state === "unsupported" ? "PoE 2" : "не найдено";
+      if (status.state !== "running") return "не найдено";
+      return status.window?.kind === "poe2" ? "PoE 2" : "найдено";
     },
   },
 ];

@@ -17,6 +17,8 @@ import { PinsPage } from "@/modules/user-data/PinsPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { DeveloperPage } from "@/modules/developer/DeveloperPage";
 import { ShowcasePage } from "@/showcase/ShowcasePage";
+import type { Game } from "@/generated/Game";
+import { useCurrentGame } from "./current-game";
 import { useShell } from "./store";
 
 /**
@@ -36,7 +38,11 @@ export type ModuleDef = {
   acceptsItem?: boolean;
   /** Доп. слова для поиска в палитре. */
   keywords?: string;
+  /** Для каких игр модуль: навигация и Ctrl+K показывают модули текущей игры. Не указано — только PoE1. */
+  games?: Game[];
 };
+
+const BOTH_GAMES: Game[] = ["poe1", "poe2"];
 
 export const DEVELOPER_MODULE_ID = "developer";
 
@@ -49,8 +55,9 @@ const DEV_MODULES: ModuleDef[] = [
     group: "dev",
     component: DeveloperPage,
     keywords: "разработчик разработка отладка devtools сервер симуляция",
+    games: BOTH_GAMES,
   },
-  { id: "showcase", label: "Витрина", icon: LayoutGrid, group: "dev", component: ShowcasePage, keywords: "дизайн-система компоненты экраны" },
+  { id: "showcase", label: "Витрина", icon: LayoutGrid, group: "dev", component: ShowcasePage, keywords: "дизайн-система компоненты экраны", games: BOTH_GAMES },
 ];
 
 const PRICE_CHECK: ModuleDef = {
@@ -163,6 +170,7 @@ const SETTINGS: ModuleDef = {
   group: "footer",
   component: SettingsPage,
   keywords: "горячие клавиши режим разработчика",
+  games: BOTH_GAMES,
 };
 
 const GROUP_LABELS: Record<Exclude<ModuleDef["group"], "footer">, string> = {
@@ -180,12 +188,14 @@ export type ModuleSet = {
   modules: ModuleDef[];
   navGroups: NavGroup[];
   navFooter: ReturnType<typeof toNav>[];
-  /** Модуль по id; скрытый или неизвестный — первый (Price check). */
+  /** Модуль по id; скрытый, неизвестный или другой игры — первый (в PoE1 — Price check). */
   find: (id: string) => ModuleDef;
 };
 
-function buildModuleSet(developerMode: boolean): ModuleSet {
-  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, ...(developerMode ? DEV_MODULES : []), SETTINGS];
+function buildModuleSet(developerMode: boolean, game: Game): ModuleSet {
+  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, ...(developerMode ? DEV_MODULES : []), SETTINGS].filter(
+    (m) => (m.games ?? ["poe1"]).includes(game),
+  );
   return {
     modules,
     navGroups: (Object.keys(GROUP_LABELS) as (keyof typeof GROUP_LABELS)[])
@@ -196,9 +206,13 @@ function buildModuleSet(developerMode: boolean): ModuleSet {
   };
 }
 
-const SETS = { off: buildModuleSet(false), on: buildModuleSet(true) };
+const SETS = {
+  off: { poe1: buildModuleSet(false, "poe1"), poe2: buildModuleSet(false, "poe2") },
+  on: { poe1: buildModuleSet(true, "poe1"), poe2: buildModuleSet(true, "poe2") },
+};
 
-/** Модули с учётом режима разработчика: переключатель в Настройках сразу меняет навигацию. */
+/** Модули с учётом режима разработчика и текущей игры: переключатели сразу меняют навигацию. */
 export function useModules(): ModuleSet {
-  return useShell((s) => (s.developerMode ? SETS.on : SETS.off));
+  const game = useCurrentGame();
+  return useShell((s) => (s.developerMode ? SETS.on : SETS.off)[game]);
 }

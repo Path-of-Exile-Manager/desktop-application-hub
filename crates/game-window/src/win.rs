@@ -19,17 +19,22 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PWSTR};
 
-use crate::{detect_mode, kind_from_title, pick, GameStatus, GameWindow, ModeInput, Rect, WINDOW_CLASS};
+use crate::{detect_mode, kind_of, pick, GameKind, GameStatus, GameWindow, ModeInput, Rect, WINDOW_CLASS};
 
 /// Найти окно игры и описать его состояние. Дёшево (десятки микросекунд), можно вызывать часто.
 pub fn detect() -> GameStatus {
+    detect_after(None)
+}
+
+/// Как `detect`, но когда ни одно окно игры не на переднем плане, остаётся с игрой `previous`.
+pub fn detect_after(previous: Option<GameKind>) -> GameStatus {
     let mut hwnds: Vec<HWND> = Vec::new();
     // SAFETY: колбэк получает указатель на наш Vec и использует его только во время EnumWindows.
     unsafe {
         let _ = EnumWindows(Some(collect_game_windows), LPARAM(&mut hwnds as *mut Vec<HWND> as isize));
     }
     let windows = hwnds.into_iter().filter_map(describe).collect();
-    pick(windows, process_elevated(unsafe { GetCurrentProcess() }).unwrap_or(false))
+    pick(windows, process_elevated(unsafe { GetCurrentProcess() }).unwrap_or(false), previous)
 }
 
 unsafe extern "system" fn collect_game_windows(hwnd: HWND, lparam: LPARAM) -> BOOL {
@@ -81,13 +86,15 @@ fn describe(hwnd: HWND) -> Option<GameWindow> {
         exclusive_fullscreen,
     });
 
-    let (exe, elevated) = match ProcessHandle::open(pid) {
-        Some(p) => (exe_name(p.0), process_elevated(p.0)),
+    let (path, elevated) = match ProcessHandle::open(pid) {
+        Some(p) => (image_path(p.0), process_elevated(p.0)),
         // Не открывается даже на чтение — почти всегда это процесс администратора.
         None => (None, None),
     };
+    let kind = kind_of(&title, path.as_deref());
+    let exe = path.as_deref().and_then(|p| p.file_name()).map(|name| name.to_string_lossy().into_owned());
 
-    Some(GameWindow { hwnd: hwnd.0 as isize, kind: kind_from_title(&title), pid, title, exe, mode, client, focused, elevated })
+    Some(GameWindow { hwnd: hwnd.0 as isize, kind, pid, title, exe, mode, client, focused, elevated })
 }
 
 fn monitor_rect(hwnd: HWND) -> Rect {
@@ -114,11 +121,6 @@ impl Drop for ProcessHandle {
     fn drop(&mut self) {
         let _ = unsafe { CloseHandle(self.0) };
     }
-}
-
-fn exe_name(process: HANDLE) -> Option<String> {
-    let path = image_path(process)?;
-    path.file_name().map(|name| name.to_string_lossy().into_owned())
 }
 
 /// Full path of the executable of a process: `C:\…\Path of Exile\PathOfExile_x64Steam.exe`.
