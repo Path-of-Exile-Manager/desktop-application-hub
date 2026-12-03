@@ -166,7 +166,10 @@ impl AccountService {
 }
 
 fn keyring_entry() -> Option<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok()
+    match crate::paths::dev_profile() {
+        Some(profile) => keyring::Entry::new(KEYRING_SERVICE, &format!("{KEYRING_USER}-{profile}")).ok(),
+        None => keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER).ok(),
+    }
 }
 
 fn stored_refresh_token() -> Option<String> {

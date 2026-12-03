@@ -20,7 +20,11 @@ pub struct AppPaths {
 impl AppPaths {
     /// Находит папку данных и создаёт её, если её ещё нет.
     pub fn resolve(app: &AppHandle) -> Result<Self, String> {
-        let root = app.path().app_local_data_dir().map_err(|e| format!("папка данных приложения: {e}"))?;
+        let mut root = app.path().app_local_data_dir().map_err(|e| format!("папка данных приложения: {e}"))?;
+        if let Some(profile) = dev_profile() {
+            let name = format!("{}-{profile}", root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+            root.set_file_name(name);
+        }
         fs::create_dir_all(&root).map_err(|e| format!("не удалось создать {}: {e}", root.display()))?;
         Ok(Self { root })
     }
@@ -32,6 +36,16 @@ impl AppPaths {
     pub fn file(&self, name: &str) -> PathBuf {
         self.root.join(name)
     }
+}
+
+/// Профиль разработки (`POE_MANAGER_PROFILE=dev`, только отладочная сборка): своя папка данных
+/// (`com.poemanager.desktop-dev`) и свой refresh-токен в диспетчере учётных данных — dev-сборка
+/// с другим сервером не трогает вход и `user.db` установленного приложения.
+pub fn dev_profile() -> Option<String> {
+    if !cfg!(debug_assertions) {
+        return None;
+    }
+    std::env::var("POE_MANAGER_PROFILE").ok().filter(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
 /// Записывает файл целиком или не трогает его: пишет во временный рядом и переименовывает.

@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Archive, BarChart3, Bookmark, Castle, Dices, Eye, Gem, History, LayoutGrid, Library, Pin, Regex, Settings, Skull, Tag, Wrench, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, Bookmark, Castle, Dices, Eye, Gem, History, House, LayoutGrid, Library, Pin, Regex, Settings, Skull, Tag, Wrench, type LucideIcon } from "lucide-react";
 import type { NavGroup } from "@/design-system";
 import { PriceCheckPage } from "@/modules/price-check/PriceCheckPage";
 import { AncientOrbPage } from "@/modules/ancient-orb/AncientOrbPage";
@@ -15,6 +15,7 @@ import { BookmarksPage } from "@/modules/user-data/BookmarksPage";
 import { HistoryPage } from "@/modules/user-data/HistoryPage";
 import { PinsPage } from "@/modules/user-data/PinsPage";
 import { SettingsPage } from "@/modules/settings/SettingsPage";
+import { HideoutsPage } from "@/modules/hideouts/HideoutsPage";
 import { DeveloperPage } from "@/modules/developer/DeveloperPage";
 import { ShowcasePage } from "@/showcase/ShowcasePage";
 import type { Game } from "@/generated/Game";
@@ -168,6 +169,17 @@ const POB_BUILDS: ModuleDef = {
   games: BOTH_GAMES,
 };
 
+/** Файлы хайдаутов: свои на сервере и общие других игроков (shared/docs/hideouts.md). */
+const HIDEOUTS: ModuleDef = {
+  id: "hideouts",
+  label: "Хайдауты",
+  icon: House,
+  group: "data",
+  component: HideoutsPage,
+  keywords: "хайдаут убежище hideout декорации импорт экспорт поделиться",
+  games: BOTH_GAMES,
+};
+
 const SETTINGS: ModuleDef = {
   id: "settings",
   label: "Настройки",
@@ -198,7 +210,7 @@ export type ModuleSet = {
 };
 
 function buildModuleSet(developerMode: boolean, game: Game): ModuleSet {
-  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, ...(developerMode ? DEV_MODULES : []), SETTINGS].filter(
+  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, HIDEOUTS, ...(developerMode ? DEV_MODULES : []), SETTINGS].filter(
     (m) => (m.games ?? ["poe1"]).includes(game),
   );
   return {

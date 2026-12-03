@@ -22,6 +22,7 @@ mod extension;
 mod farm;
 mod farm_log;
 mod game;
+mod hideout;
 mod hotkeys;
 mod icons;
 mod item_mods;
@@ -173,6 +174,16 @@ pub fn run() {
             trade::live::trade_live_search,
             trade::live::trade_live_fetch,
             trade::estimate::trade_estimate,
+            hideout::hideouts_local_files,
+            hideout::hideouts_pick_file,
+            hideout::hideouts_upload,
+            hideout::hideouts_mine,
+            hideout::hideouts_catalog,
+            hideout::hideouts_get,
+            hideout::hideouts_update,
+            hideout::hideouts_delete,
+            hideout::hideouts_download,
+            hideout::hideouts_reveal,
             leagues::leagues_status,
             leagues::leagues_refresh,
             prices::prices_status,

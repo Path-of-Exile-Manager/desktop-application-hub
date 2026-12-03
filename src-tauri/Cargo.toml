@@ -44,7 +44,7 @@ sha2 = "0.10"
 # фокус обратно игре после оверлея (SetForegroundWindow).
 tauri-plugin-global-shortcut = "2"
 arboard = { version = "3", default-features = false }
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs", "Win32_UI_Shell", "Win32_System_Com"] }
 # Аккаунт: refresh-токен — в диспетчере учётных данных Windows, вход — в системном браузере.
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-opener = "2"
