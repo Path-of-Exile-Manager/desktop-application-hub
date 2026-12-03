@@ -5,7 +5,8 @@ import { useGame } from "./game";
 import { useShell } from "./store";
 
 // Игра, для которой показано приложение: PoE1 или PoE2 (shared/docs/poe2-research.md). PoE2 открыта
-// всем как бета с фазы P4: Price check, «Экономика», Watchlist.
+// всем как бета с фазы P4: Price check, «Экономика», Watchlist; дальше — закладки, история и
+// закреплённые трейда (P5), RegEx путевых камней и табличек (P6), «Билды» PoB2 (P7).
 
 export type { Game };
 
@@ -21,7 +22,7 @@ export function GameSwitch() {
   const game = useCurrentGame();
   const setGame = useShell((s) => s.setGame);
   return (
-    <Tooltip content="Path of Exile 2 — бета: Price check, «Экономика», Watchlist" side="bottom">
+    <Tooltip content="Path of Exile 2 — бета: Price check, «Экономика», Watchlist, «Билды», RegEx карт, закладки трейда" side="bottom">
       <span className="inline-flex">
         <SegmentedControl<Game>
           aria-label="Игра"
