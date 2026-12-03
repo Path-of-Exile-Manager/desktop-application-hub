@@ -124,7 +124,8 @@ const MAP_REGEX: ModuleDef = {
   icon: Regex,
   group: "craft",
   component: MapRegexPage,
-  keywords: "regex регекс карты атлас моды сундук поиск map mods stash",
+  keywords: "regex регекс карты атлас моды сундук поиск map mods stash путевые камни таблички waystone tablet",
+  games: BOTH_GAMES,
 };
 
 const CLUSTERS: ModuleDef = {

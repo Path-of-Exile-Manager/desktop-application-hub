@@ -311,6 +311,15 @@ fn requirements(s: &Strings, text: &str, item: &mut Poe2ParsedItem) {
     }
 }
 
+/// Заряды таблички по шаблону с `#`: `17 uses remaining`, `Осталось зарядов - 17`.
+fn uses_remaining(s: &Strings, line: &str) -> Option<u32> {
+    s.uses_remaining.iter().find_map(|pattern| {
+        let (before, after) = pattern.split_once('#')?;
+        let value = line.strip_prefix(before)?.strip_suffix(after)?;
+        value.trim().parse().ok()
+    })
+}
+
 fn is_header(line: &str) -> bool {
     line.starts_with('{') && line.ends_with('}')
 }
@@ -331,7 +340,7 @@ fn parse_mods(s: &Strings, section: &[&str], item: &mut Poe2ParsedItem) {
         if line.starts_with('(') && line.ends_with(')') {
             continue;
         }
-        if let Some(uses) = line.strip_suffix(s.uses_remaining).and_then(number) {
+        if let Some(uses) = uses_remaining(s, line) {
             item.uses_remaining = Some(uses);
             continue;
         }

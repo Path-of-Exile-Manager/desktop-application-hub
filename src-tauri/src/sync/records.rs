@@ -15,9 +15,10 @@ use crate::account::parse_iso_ms;
 /// Группы билдов — раньше билдов (как папки раньше закладок).
 /// `poe2Watchlist` — watchlist Path of Exile 2: те же записи по справочнику PoE2.
 /// `poe2Folders`… — поиски trade2 Path of Exile 2: записи PoE1, лига без реалма `poe2/`.
-pub const COLLECTIONS: [&str; 16] = [
+/// `poe2MapRegexPresets` — наборы RegEx путевых камней и табличек.
+pub const COLLECTIONS: [&str; 17] = [
     "folders", "bookmarks", "history", "pins", "watchlist", "settings", "mapRegexPresets", "pobBuildGroups", "pobBuilds", "farmProfiles", "bossKills",
-    "poe2Watchlist", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins",
+    "poe2Watchlist", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins", "poe2MapRegexPresets",
 ];
 
 const MAX_JSON_BYTES: usize = 64 * 1024;
@@ -201,6 +202,71 @@ fn check_map_regex_preset(r: &MapRegexPreset) -> Result<(), String> {
     let distinct: BTreeSet<&String> = r.rarity.keys.iter().collect();
     if r.rarity.keys.len() > MAX_PRESET_PROPERTIES || distinct.len() != r.rarity.keys.len() || !r.rarity.keys.iter().all(|k| map_property_key(k)) {
         return Err("rarity: разные ключи свойств".into());
+    }
+    sort_key(&r.sort_key)?;
+    date("createdAt", &r.created_at)?;
+    json_size("набор", r)
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+enum Poe2MapRegexScope {
+    Waystone,
+    Tablet,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Poe2MapRegexTier {
+    min: u32,
+    max: u32,
+}
+
+/// Набор RegEx путевых камней или табличек PoE2 (`poe2MapRegexPresets`).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Poe2MapRegexPreset {
+    id: String,
+    name: String,
+    lang: GameLanguage,
+    scope: Poe2MapRegexScope,
+    want_mode: WantMode,
+    mods: BTreeMap<String, ModChoice>,
+    numbers: BTreeMap<String, u32>,
+    flags: BTreeMap<String, Inclusion>,
+    rarity: Rarity,
+    yield_rule: ThresholdRule,
+    #[serde(default)]
+    tier: Option<Poe2MapRegexTier>,
+    sort_key: String,
+    created_at: String,
+}
+
+/// `waystone:<…>` или `tablet:<…>` — ключ семейства мода PoE2.
+fn poe2_map_mod_key(key: &str) -> bool {
+    key.len() <= MAX_PRESET_KEY
+        && ["waystone:", "tablet:"].iter().any(|p| key.strip_prefix(p).is_some_and(|rest| !rest.is_empty() && map_property_key(rest)))
+}
+
+fn check_poe2_map_regex_preset(r: &Poe2MapRegexPreset) -> Result<(), String> {
+    record_id("id", &r.id)?;
+    text("name", &r.name, 40)?;
+    if r.mods.len() > MAX_PRESET_MODS || !r.mods.keys().all(|k| poe2_map_mod_key(k)) {
+        return Err("mods: ключи — waystone:… или tablet:…, не больше 500".into());
+    }
+    if r.numbers.len() > MAX_PRESET_PROPERTIES || !r.numbers.iter().all(|(k, v)| map_property_key(k) && (1..=9999).contains(v)) {
+        return Err("numbers: ключи свойств, пороги — целые 1–9999".into());
+    }
+    if r.flags.len() > MAX_PRESET_PROPERTIES || !r.flags.keys().all(|k| map_property_key(k)) {
+        return Err("flags: ключи свойств".into());
+    }
+    let distinct: BTreeSet<&String> = r.rarity.keys.iter().collect();
+    if r.rarity.keys.len() > MAX_PRESET_PROPERTIES || distinct.len() != r.rarity.keys.len() || !r.rarity.keys.iter().all(|k| map_property_key(k)) {
+        return Err("rarity: разные ключи свойств".into());
+    }
+    if let Some(tier) = &r.tier
+        && !(1 <= tier.min && tier.min <= tier.max && tier.max <= 99)
+    {
+        return Err("tier: 1–99, от не больше до".into());
     }
     sort_key(&r.sort_key)?;
     date("createdAt", &r.created_at)?;
@@ -595,6 +661,11 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
         "mapRegexPresets" => {
             let r: MapRegexPreset = parse(value)?;
             check_map_regex_preset(&r)?;
+            serde_json::to_value(r)
+        }
+        "poe2MapRegexPresets" => {
+            let r: Poe2MapRegexPreset = parse(value)?;
+            check_poe2_map_regex_preset(&r)?;
             serde_json::to_value(r)
         }
         "pobBuilds" => {

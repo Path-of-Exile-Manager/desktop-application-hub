@@ -62,8 +62,8 @@ pub(crate) struct Strings {
     pub waystone_effectiveness: &'static str,
     /// Тир в названии базы: `Waystone (Tier 14)`.
     pub waystone_tier_open: &'static str,
-    /// `17 uses remaining`: окончание строки таблички.
-    pub uses_remaining: &'static str,
+    /// Заряды таблички, `#` — число: `17 uses remaining`, `Осталось зарядов - 17`.
+    pub uses_remaining: &'static [&'static str],
     /// Уровень в названии неогранённого камня: `Uncut Skill Gem (Level 19)`.
     pub uncut_level_open: &'static str,
     pub superior_prefixes: &'static [&'static str],
@@ -133,7 +133,7 @@ pub(crate) const EN: Strings = Strings {
     waystone_monster_rarity: "Monster Rarity: ",
     waystone_effectiveness: "Monster Effectiveness: ",
     waystone_tier_open: " (Tier ",
-    uses_remaining: " uses remaining",
+    uses_remaining: &["# uses remaining", "# use remaining"],
     uncut_level_open: " (Level ",
     superior_prefixes: &["Superior ", "Exceptional "],
     superior_suffix: None,
@@ -203,8 +203,8 @@ pub(crate) const RU: Strings = Strings {
     waystone_effectiveness: "Эффективность монстров: ",
     // Как в справочнике PoE2: «Путевой камень (Ур. 14)».
     waystone_tier_open: " (Ур. ",
-    // На живом клиенте не проверено.
-    uses_remaining: " использований осталось",
+    // Так пишет trade2 (ru); `Осталось использовать: #` — строка ClientStrings игры.
+    uses_remaining: &["Осталось зарядов - #", "Осталось использовать: #"],
     // Как в справочнике PoE2: «Неогранённый камень умения (уровень 19)».
     uncut_level_open: " (уровень ",
     superior_prefixes: &["Образцовый ", "Образцовая ", "Образцовое ", "Образцовые "],

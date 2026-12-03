@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::dataset::model::{ItemClass, ItemRarity, ItemSize, LocalizedName, Manifest, ReleaseState, Requirements};
+use super::map_search::Poe2MapSearch;
 use crate::dataset::{normalize, ItemModsIndex, TradeStatsIndex};
 
 /// Вид предмета PoE2 — свой список (руны и ядра душ, омены, вейстоуны, таблички, чармы…).
@@ -75,6 +76,8 @@ pub struct Poe2Catalog {
     /// Префиксы и суффиксы предметов; необязательный. Подписи модов PoE2 — позже.
     #[allow(dead_code)]
     pub item_mods: ItemModsIndex,
+    /// Путевые камни и таблички для вкладки «RegEx карт»; необязательный.
+    pub map_search: Option<Result<Poe2MapSearch, String>>,
     by_id: HashMap<String, usize>,
     by_trade_id: HashMap<String, usize>,
     /// Нормализованное английское и русское название → записи.
@@ -88,6 +91,7 @@ impl Poe2Catalog {
         classes: Vec<ItemClass>,
         trade_stats: TradeStatsIndex,
         item_mods: ItemModsIndex,
+        map_search: Option<Result<Poe2MapSearch, String>>,
     ) -> Self {
         if let Some(Ok(index)) = &trade_stats {
             manifest.counts.trade_stats = index.stats.len() as u32;
@@ -106,7 +110,7 @@ impl Poe2Catalog {
                 }
             }
         }
-        Self { manifest, items, classes, trade_stats, item_mods, by_id, by_trade_id, by_name }
+        Self { manifest, items, classes, trade_stats, item_mods, map_search, by_id, by_trade_id, by_name }
     }
 
     /// Записи с таким английским или русским названием.

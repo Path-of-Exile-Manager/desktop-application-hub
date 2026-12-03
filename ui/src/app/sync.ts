@@ -27,7 +27,8 @@ export type SyncCollection =
   | "poe2Folders"
   | "poe2Bookmarks"
   | "poe2History"
-  | "poe2Pins";
+  | "poe2Pins"
+  | "poe2MapRegexPresets";
 
 export const useSync = create<{ status: SyncStatus | null }>(() => ({ status: null }));
 

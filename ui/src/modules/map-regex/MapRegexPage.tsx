@@ -2,6 +2,8 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { CloudDownload, LoaderCircle, Monitor, RefreshCw, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button, Chip, EmptyState, Page, SegmentedControl, Select, toast } from "@/design-system";
 import { checkDatasetNow } from "@/app/dataset";
+import { useCurrentGame } from "@/app/current-game";
+import { Poe2MapRegexPage } from "@/modules/poe2/map-regex/Poe2MapRegexPage";
 import { activeOptions, applyParsed, clearSide, dropKeys, impliedChoices, resetAll, resetChoices, staleKeys, toggleMod, type GameLang, type MapRegexPreset, type ModChoice, type WantMode } from "./model";
 import { buildExpression, EXPRESSION_MAX, isError } from "./regex";
 import { ExpressionCard, ModColumn, StaleBanner } from "./parts";
@@ -55,7 +57,12 @@ const WANT_MODES = [
  * RegEx карт (shared/docs/map-regex.md, раздел 2): моды карт, которые исключить или требовать, →
  * строка для поиска во вкладке сундука. Моды и токены — из набора данных, наборы — в user.db.
  */
+/** В режиме PoE 2 вкладка ищет путевые камни и таблички (shared/docs/poe2-research.md, P6). */
 export function MapRegexPage() {
+  return useCurrentGame() === "poe2" ? <Poe2MapRegexPage /> : <Poe1MapRegexPage />;
+}
+
+function Poe1MapRegexPage() {
   usePresetsSync();
   const search = useMapSearch();
   const presets = useMapRegexPresets((s) => s.presets);

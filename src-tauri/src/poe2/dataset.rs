@@ -13,6 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::catalog::{Poe2Catalog, Poe2CatalogItem};
+use super::map_search;
 use crate::api::Api;
 use crate::dataset::model::{ItemClass, Manifest};
 use crate::dataset::{
@@ -145,7 +146,8 @@ fn build(manifest: Manifest, file: impl Fn(&str) -> Result<Vec<u8>, String>) -> 
     // Необязательные файлы: не разобран — набор всё равно ставим.
     let trade_stats = has_file(&manifest, TRADE_STATS).then(|| file(TRADE_STATS).and_then(|b| parse_trade_stats(&b)));
     let item_mods = has_file(&manifest, ITEM_MODS).then(|| file(ITEM_MODS).and_then(|b| parse_item_mods(&b)));
-    Ok(Poe2Catalog::new(manifest, items, classes, trade_stats, item_mods))
+    let map_search = has_file(&manifest, map_search::FILE).then(|| file(map_search::FILE).and_then(|b| map_search::parse(&b)));
+    Ok(Poe2Catalog::new(manifest, items, classes, trade_stats, item_mods, map_search))
 }
 
 fn publish(app: &AppHandle, service: &Poe2DatasetService) {

@@ -163,6 +163,7 @@ pub fn run() {
             poe2::appraise::poe2_item_appraise,
             poe2::appraise::poe2_item_last_appraisal,
             poe2::trade::poe2_trade_variant_spec,
+            poe2::map_search::poe2_catalog_map_search,
             trade::stats::trade_stats_lookup,
             trade::query::trade_query,
             economy::economy_overview,
