@@ -137,14 +137,15 @@ impl TradeClient {
         Ok(fetched.get("result").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|v| !v.is_null()).collect())
     }
 
-    /// Поиск и, если предложений хотя бы 3, 10 самых дешёвых. `league` — как его называет сайт.
-    pub fn quote(&mut self, league: &str, payload: &Value) -> Result<SearchOutcome, TradeError> {
-        let body = self.search(league, payload)?;
+    /// Поиск и, если предложений хотя бы 3, 10 самых дешёвых. `league` — как его называет сайт
+    /// игры `game` (trade2 у PoE2).
+    pub fn quote(&mut self, game: Game, league: &str, payload: &Value) -> Result<SearchOutcome, TradeError> {
+        let body = self.search_in(game, league, payload)?;
         if body.total < 3 || body.result.is_empty() {
             return Ok(SearchOutcome { total: body.total, listings: Vec::new() });
         }
         std::thread::sleep(Duration::from_secs(1));
-        let fetched = self.fetch(&body.result, &body.id)?;
+        let fetched = self.fetch_in(game, &body.result, &body.id)?;
         Ok(SearchOutcome { total: body.total, listings: fetched.iter().filter_map(listing).collect() })
     }
 

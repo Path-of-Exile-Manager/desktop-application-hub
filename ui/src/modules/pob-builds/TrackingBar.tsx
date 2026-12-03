@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Activity, LineChart, Layers, RefreshCw } from "lucide-react";
 import { Button, Card, Checkbox, Dialog, MarketPrice, Popover, PriceChart, SegmentedControl, Switch, toast, Tooltip } from "@/design-system";
 import { disableTracking, enableTracking, loadBuildPrice, refreshTracking, updateTracking, useBuildTracking, useTrackingAvailable, type PriceRange } from "@/app/build-tracking";
+import { useCurrentGame } from "@/app/current-game";
 import type { BuildPrice } from "@/generated/BuildPrice";
 import type { PobBuild } from "@/generated/PobBuild";
 import type { PobBuildRecord } from "./model";
@@ -18,7 +19,8 @@ const stageTitle = (build: PobBuild, index: number) => build.itemSets[index]?.ti
 
 export function TrackingBar({ record, build, stage, onPrice }: { record: PobBuildRecord; build: PobBuild; stage: number; onPrice: (price: BuildPrice | null) => void }) {
   const available = useTrackingAvailable();
-  const summaries = useBuildTracking((t) => t.summaries);
+  const game = useCurrentGame();
+  const summaries = useBuildTracking((t) => t.summaries[game]);
   const tracked = summaries?.[record.id] !== undefined;
   const [price, setPrice] = useState<BuildPrice | null>(null);
   const [busy, setBusy] = useState(false);

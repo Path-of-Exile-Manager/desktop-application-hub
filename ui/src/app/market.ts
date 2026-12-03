@@ -27,9 +27,11 @@ export function useMarketSync() {
 
   const enabled = useShell((s) => s.marketHelp);
   const budgetPerHour = useShell((s) => s.marketBudget);
+  // Игра в шапке — «своя» для деления бюджета между пулами PoE1 и PoE2, пока ни одна не запущена.
+  const game = useShell((s) => s.game);
   useEffect(() => {
-    if (inTauri) invoke("market_configure", { settings: { enabled, budgetPerHour } }).catch(() => undefined);
-  }, [enabled, budgetPerHour]);
+    if (inTauri) invoke("market_configure", { settings: { enabled, budgetPerHour, game } }).catch(() => undefined);
+  }, [enabled, budgetPerHour, game]);
 }
 
 /** У вошедшего есть право `builds.track` (по последней проверке искателя). */

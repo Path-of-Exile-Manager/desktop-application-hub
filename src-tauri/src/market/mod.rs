@@ -4,6 +4,9 @@
 //! сайте торговли с IP пользователя без входа и отправляет найденные предложения
 //! (`POST /v1/market/reports`).
 //!
+//! Пулов два — PoE1 (`/v1/market/*`) и PoE2 (`/v1/poe2/market/*`, trade2), бюджет один: лимиты
+//! сайтов торговли общие на адрес; доля пула — `pool_order`.
+//!
 //! Работает у всех, если «Помогать оценивать цены» включено (по умолчанию — да): вошедший — с
 //! токеном, без входа — по `X-Device-Id` (shared/docs/poe2-research.md, P8). Право
 //! `builds.track` (`/v1/me`) нужно только для отслеживания своих билдов: искатель читает его у
@@ -28,6 +31,7 @@ use ts_rs::TS;
 
 use crate::account::{send_optionally_signed_in_raw, send_signed_in_raw, AccountService, AccountState, SignedInError};
 use crate::api::{ApiErrorKind, Call};
+use crate::game::Game;
 use trade_client::{report_json, TradeClient, TradeError};
 
 pub const EVENT: &str = "market-status";
@@ -85,13 +89,75 @@ pub struct MarketStatus {
 pub struct MarketSettings {
     pub enabled: bool,
     pub budget_per_hour: u32,
+    /// Игра в шапке: «своя», пока ни одна игра не запущена.
+    #[serde(default)]
+    pub game: Game,
 }
+
+/// Сколько поисков ждёт в пуле игры (`backlog` ответа аренды) и когда это узнали.
+type Backlog = Option<(u32, Instant)>;
 
 struct Inner {
     status: MarketStatus,
-    searches: VecDeque<Instant>,
+    /// Поиски за сутки: когда и для какой игры.
+    searches: VecDeque<(Instant, Game)>,
     permission_checked: Option<Instant>,
     paused_until: Option<Instant>,
+    header_game: Game,
+    backlog: [Backlog; 2],
+}
+
+/// Ответ пула старше этого — спрос неизвестен, пул стоит спросить снова.
+const BACKLOG_TTL: Duration = Duration::from_secs(10 * 60);
+
+const fn slot(game: Game) -> usize {
+    match game {
+        Game::Poe1 => 0,
+        Game::Poe2 => 1,
+    }
+}
+
+fn lease_path(game: Game) -> &'static str {
+    match game {
+        Game::Poe1 => "/v1/market/lease",
+        Game::Poe2 => "/v1/poe2/market/lease",
+    }
+}
+
+fn reports_path(game: Game) -> &'static str {
+    match game {
+        Game::Poe1 => "/v1/market/reports",
+        Game::Poe2 => "/v1/poe2/market/reports",
+    }
+}
+
+/// Порядок пулов для следующей аренды (shared/docs/poe2-research.md, P8): бюджет делится по
+/// спросу (`backlog`), у «своей» игры вес ×2, игре с работой — не меньше четверти; первым идёт
+/// пул, недобравший свою долю за час. Спрос неизвестен — считается единицей (пул спросят).
+fn pool_order(own: Game, backlog: [Option<u32>; 2], used: [u32; 2]) -> Vec<Game> {
+    let demand = |g: Game| backlog[slot(g)].unwrap_or(1) as f64;
+    let weight = |g: Game| demand(g) * if g == own { 2.0 } else { 1.0 };
+    let total = weight(Game::Poe1) + weight(Game::Poe2);
+    let mut share = [0.0; 2];
+    if total > 0.0 {
+        for g in Game::ALL {
+            share[slot(g)] = weight(g) / total;
+        }
+        if demand(Game::Poe1) > 0.0 && demand(Game::Poe2) > 0.0 {
+            for s in &mut share {
+                *s = s.clamp(0.25, 0.75);
+            }
+        }
+    } else {
+        share[slot(own)] = 1.0;
+    }
+    let spent = (used[0] + used[1] + 1) as f64;
+    let mut order: Vec<Game> = Game::ALL.into_iter().filter(|g| demand(*g) > 0.0 || total == 0.0).collect();
+    order.sort_by(|a, b| {
+        let deficit = |g: Game| share[slot(g)] * spent - used[slot(g)] as f64;
+        deficit(*b).total_cmp(&deficit(*a)).then((*b == own).cmp(&(*a == own)))
+    });
+    order
 }
 
 pub struct MarketService {
@@ -127,6 +193,8 @@ pub fn start(app: &AppHandle) {
             searches: VecDeque::new(),
             permission_checked: None,
             paused_until: None,
+            header_game: Game::Poe1,
+            backlog: [None, None],
         }),
         wake,
     });
@@ -151,11 +219,11 @@ fn update(app: &AppHandle, change: impl FnOnce(&mut Inner)) {
         let mut inner = service.inner.lock().unwrap();
         change(&mut inner);
         let now = Instant::now();
-        while inner.searches.front().is_some_and(|at| now.duration_since(*at) > DAY) {
+        while inner.searches.front().is_some_and(|(at, _)| now.duration_since(*at) > DAY) {
             inner.searches.pop_front();
         }
         inner.status.searches_today = inner.searches.len() as u32;
-        inner.status.searches_last_hour = inner.searches.iter().filter(|at| now.duration_since(**at) <= HOUR).count() as u32;
+        inner.status.searches_last_hour = inner.searches.iter().filter(|(at, _)| now.duration_since(*at) <= HOUR).count() as u32;
         inner.status.paused_until = inner.paused_until.filter(|until| *until > now).map(|until| now_ms() + until.duration_since(now).as_millis() as u64);
         inner.status.clone()
     };
@@ -196,23 +264,45 @@ fn step(app: &AppHandle, client: &mut TradeClient) -> Duration {
         set_state(app, MarketState::Paused, None);
         return until.saturating_duration_since(Instant::now()).max(Duration::from_secs(1));
     }
-    let used = app.state::<MarketService>().inner.lock().unwrap().searches.iter().filter(|at| at.elapsed() <= HOUR).count() as u32;
+    let (used_by, header, backlog) = {
+        let inner = service.inner.lock().unwrap();
+        let mut used = [0u32; 2];
+        for (_, game) in inner.searches.iter().filter(|(at, _)| at.elapsed() <= HOUR) {
+            used[slot(*game)] += 1;
+        }
+        let backlog = inner.backlog.map(|b| b.filter(|(_, at)| at.elapsed() < BACKLOG_TTL).map(|(n, _)| n));
+        (used, inner.header_game, backlog)
+    };
+    let used = used_by[0] + used_by[1];
     if used >= budget {
         set_state(app, MarketState::Idle, None);
         // Следующее место в бюджете — когда самый старый поиск часа выйдет из окна.
-        let oldest = app.state::<MarketService>().inner.lock().unwrap().searches.iter().find(|at| at.elapsed() <= HOUR).copied();
+        let oldest = service.inner.lock().unwrap().searches.iter().find(|(at, _)| at.elapsed() <= HOUR).map(|(at, _)| *at);
         return oldest.map(|at| HOUR.saturating_sub(at.elapsed()) + Duration::from_secs(1)).unwrap_or(IDLE_POLL);
     }
     let capacity = LEASE_CAPACITY.min(budget - used);
-    let tasks: Value = match send_optionally_signed_in_raw(app, || Call::post("/v1/market/lease", json!({ "capacity": capacity }))) {
-        Ok(value) => value,
-        Err(e) => return failed_request(app, e),
-    };
-    let tasks = tasks.get("tasks").and_then(Value::as_array).cloned().unwrap_or_default();
-    if tasks.is_empty() {
+    // «Своя» игра — запущенная, без неё — игра в шапке.
+    let own = crate::game::current(app).window.map(|w| Game::from(w.kind)).unwrap_or(header);
+    let mut leased: Option<(Game, Vec<Value>)> = None;
+    for game in pool_order(own, backlog, used_by) {
+        let answer: Value = match send_optionally_signed_in_raw(app, || Call::post(lease_path(game), json!({ "capacity": capacity }))) {
+            Ok(value) => value,
+            // Старый сервер без пула PoE2 отвечает 404: этот пул просто пуст.
+            Err(SignedInError::Api(e)) if game == Game::Poe2 && e.status == Some(404) => Value::Null,
+            Err(e) => return failed_request(app, e),
+        };
+        let tasks = answer.get("tasks").and_then(Value::as_array).cloned().unwrap_or_default();
+        let left = answer.get("backlog").and_then(Value::as_u64).unwrap_or(0) as u32;
+        update(app, |inner| inner.backlog[slot(game)] = Some((left, Instant::now())));
+        if !tasks.is_empty() {
+            leased = Some((game, tasks));
+            break;
+        }
+    }
+    let Some((game, tasks)) = leased else {
         set_state(app, MarketState::Idle, None);
         return IDLE_POLL;
-    }
+    };
     set_state(app, MarketState::Searching, None);
 
     let mut reports = Vec::new();
@@ -232,10 +322,10 @@ fn step(app: &AppHandle, client: &mut TradeClient) -> Duration {
             reports.push(report_json(lease_id, &searched_at, Err(&TradeError::RateLimited(wait))));
             continue;
         }
-        let gap = app.state::<MarketService>().inner.lock().unwrap().searches.back().map(|at| SEARCH_GAP.saturating_sub(at.elapsed())).unwrap_or_default();
+        let gap = service.inner.lock().unwrap().searches.back().map(|(at, _)| SEARCH_GAP.saturating_sub(at.elapsed())).unwrap_or_default();
         thread::sleep(gap.max(Duration::from_secs(wait)));
-        update(app, |inner| inner.searches.push_back(Instant::now()));
-        let outcome = client.quote(league, &payload);
+        update(app, |inner| inner.searches.push_back((Instant::now(), game)));
+        let outcome = client.quote(game, league, &payload);
         match &outcome {
             Err(TradeError::RateLimited(wait)) => paused_for = Some(*wait),
             Err(TradeError::Failed(message)) => update(app, |inner| inner.status.last_error = Some(message.clone())),
@@ -250,7 +340,7 @@ fn step(app: &AppHandle, client: &mut TradeClient) -> Duration {
     if let Some(wait) = paused_for {
         update(app, |inner| inner.paused_until = Some(Instant::now() + Duration::from_secs(wait)));
     }
-    if let Err(e) = send_optionally_signed_in_raw::<Value>(app, || Call::post("/v1/market/reports", json!({ "reports": reports }))) {
+    if let Err(e) = send_optionally_signed_in_raw::<Value>(app, || Call::post(reports_path(game), json!({ "reports": reports }))) {
         return failed_request(app, e);
     }
     if paused_for.is_some() {
@@ -325,6 +415,7 @@ pub fn market_configure(app: AppHandle, settings: MarketSettings) {
     update(&app, |inner| {
         inner.status.enabled = settings.enabled;
         inner.status.budget_per_hour = settings.budget_per_hour.min(60);
+        inner.header_game = settings.game;
     });
     app.state::<MarketService>().wake();
 }

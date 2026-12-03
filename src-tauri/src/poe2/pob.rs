@@ -26,7 +26,7 @@ pub fn stage(app: &AppHandle, code: &str, item_set: usize, skill_set: usize, tre
     Ok(build_stage(&build, &catalog, &variants, prices.league(), item_set, skill_set, tree_spec))
 }
 
-fn build_stage(
+pub(crate) fn build_stage(
     build: &PobBuild,
     catalog: &Poe2Catalog,
     prices: &dyn Fn(&str) -> Vec<Price>,

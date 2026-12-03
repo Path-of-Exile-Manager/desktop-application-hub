@@ -178,8 +178,7 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
               <StageSelect label="Дерево" value={choice.tree} options={build.treeSpecs.map((s, i) => title(s.title, i))} onChange={(v) => setChoice({ ...choice, tree: Number(v) })} />
             </div>
           </Card>
-          {/* Отслеживание цены сервером — пока только PoE1 (PoE2 — с пулом поисков trade2). */}
-          {game === "poe1" && <TrackingBar record={record} build={build} stage={choice.item} onPrice={setTracked} />}
+          <TrackingBar record={record} build={build} stage={choice.item} onPrice={setTracked} />
           {mismatch.length > 0 && (
             <Banner status="warning" title={`${mismatch.join(" и ").replace(/^./, (c) => c.toUpperCase())} — не по названию этапа`} className="shrink-0">
               Названия наборов в PoB не совпали с этапом — проверьте выбор.

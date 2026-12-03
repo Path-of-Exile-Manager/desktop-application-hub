@@ -14,8 +14,10 @@ use pob_parser::{PobBuild, PobRarity};
 use crate::account::{send_signed_in_raw, SignedInError};
 use crate::api::Call;
 use crate::dataset::DatasetService;
+use crate::game::Game;
 use crate::pob_stage::{stage, PobStageRow};
-use crate::prices::PricesService;
+use crate::poe2::dataset::Poe2DatasetService;
+use crate::prices::{Poe2PricesService, PricesService};
 use crate::trade::query::{build_query, TradeSearchSpec};
 
 use super::MarketService;
@@ -161,9 +163,12 @@ fn match_stage(build: &PobBuild, item: usize) -> (usize, usize) {
     (skill, tree)
 }
 
-/// Этапы билда для `PUT /v1/builds/:recordId/tracking`.
-fn snapshot(app: &AppHandle, code: &str) -> Result<(String, Vec<Value>), String> {
-    // Отслеживание цены — только PoE1 (PoE2 — позже, с пулом поисков trade2).
+/// Этапы билда для `PUT /v1/builds/:recordId/tracking` (PoE2 — `/v1/poe2/…`, поиски trade2,
+/// цены в exalted; shared/docs/poe2-research.md, P8b).
+fn snapshot(app: &AppHandle, code: &str, game: Game) -> Result<(String, Vec<Value>), String> {
+    if game == Game::Poe2 {
+        return poe2_snapshot(app, code);
+    }
     let build = pob_parser::parse_code_for(code, pob_parser::PobGame::Poe1).map_err(|e| e.to_string())?;
     let catalog = app.state::<DatasetService>().catalog().ok_or("справочник ещё не загружен")?;
     let dataset_id = catalog.manifest.dataset_id.clone();
@@ -174,6 +179,22 @@ fn snapshot(app: &AppHandle, code: &str) -> Result<(String, Vec<Value>), String>
     for item_set in 0..build.item_sets.len().min(MAX_STAGES) {
         let (skill, tree) = match_stage(&build, item_set);
         let result = stage(&build, &catalog, &variants, stats.as_deref(), None, item_set, skill, tree);
+        let rows: Vec<Value> = result.rows.iter().filter(|row| row.counted && !row.slot.contains("Swap")).map(row_json).collect();
+        stages.push(json!({ "index": item_set, "title": build.item_sets[item_set].title, "rows": rows }));
+    }
+    Ok((dataset_id, stages))
+}
+
+fn poe2_snapshot(app: &AppHandle, code: &str) -> Result<(String, Vec<Value>), String> {
+    let build = pob_parser::parse_code_for(code, pob_parser::PobGame::Poe2).map_err(|e| e.to_string())?;
+    let catalog = app.state::<Poe2DatasetService>().catalog().ok_or("справочник PoE2 ещё не загружен")?;
+    let dataset_id = catalog.manifest.dataset_id.clone();
+    let prices = app.state::<Poe2PricesService>();
+    let variants = |id: &str| prices.variants(id);
+    let mut stages = Vec::new();
+    for item_set in 0..build.item_sets.len().min(MAX_STAGES) {
+        let (skill, tree) = match_stage(&build, item_set);
+        let result = crate::poe2::pob::build_stage(&build, &catalog, &variants, None, item_set, skill, tree);
         let rows: Vec<Value> = result.rows.iter().filter(|row| row.counted && !row.slot.contains("Swap")).map(row_json).collect();
         stages.push(json!({ "index": item_set, "title": build.item_sets[item_set].title, "rows": rows }));
     }
@@ -234,7 +255,8 @@ fn ladder(spec: &TradeSearchSpec) -> Vec<Value> {
 fn importance(line: &str) -> u32 {
     let l = line.to_lowercase();
     let has = |words: &[&str]| words.iter().all(|w| l.contains(w));
-    if has(&["to level of", "gem"]) {
+    // PoE2 пишет «to Level of all … Skills», «Critical Damage Bonus», «Critical Hit Chance».
+    if has(&["to level of", "gem"]) || has(&["to level of all", "skills"]) {
         100
     } else if has(&["maximum life"]) {
         90
@@ -244,10 +266,12 @@ fn importance(line: &str) -> u32 {
         80
     } else if has(&["physical damage"]) || has(&["adds", "damage"]) {
         75
-    } else if has(&["critical strike multiplier"]) {
+    } else if has(&["critical strike multiplier"]) || has(&["critical damage bonus"]) {
         70
-    } else if has(&["critical strike chance"]) {
+    } else if has(&["critical strike chance"]) || has(&["critical hit chance"]) {
         65
+    } else if has(&["spirit"]) {
+        62
     } else if has(&["attack speed"]) || has(&["cast speed"]) {
         60
     } else if has(&["damage"]) {
@@ -293,8 +317,16 @@ fn describe(error: SignedInError) -> String {
     error.message()
 }
 
-fn record_path(record_id: &str, tail: &str) -> String {
-    format!("/v1/builds/{}/{tail}", encode(record_id))
+/// Маршруты игры: у PoE2 — под `/v1/poe2`.
+fn prefix(game: Option<Game>) -> &'static str {
+    match game.unwrap_or_default() {
+        Game::Poe1 => "/v1",
+        Game::Poe2 => "/v1/poe2",
+    }
+}
+
+fn record_path(game: Option<Game>, record_id: &str, tail: &str) -> String {
+    format!("{}/builds/{}/{tail}", prefix(game), encode(record_id))
 }
 
 async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
@@ -302,11 +334,16 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
 }
 
 /// Включить отслеживание или обновить снимок (новый код, новый набор данных). Лига — из шапки.
+/// `game` у всех команд: PoE2 — свои маршруты и библиотека `poe2PobBuilds`.
 #[tauri::command]
-pub async fn build_tracking_enable(app: AppHandle, record_id: String, code: String, active_stage: u32, disabled_stages: Vec<u32>) -> Result<TrackingSummary, String> {
+pub async fn build_tracking_enable(app: AppHandle, record_id: String, code: String, active_stage: u32, disabled_stages: Vec<u32>, game: Option<Game>) -> Result<TrackingSummary, String> {
     blocking(move || {
-        let league = app.state::<PricesService>().league().ok_or("лига не выбрана")?;
-        let (dataset_id, stages) = snapshot(&app, &code)?;
+        let league = match game.unwrap_or_default() {
+            Game::Poe1 => app.state::<PricesService>().league(),
+            Game::Poe2 => app.state::<Poe2PricesService>().league(),
+        }
+        .ok_or("лига не выбрана")?;
+        let (dataset_id, stages) = snapshot(&app, &code, game.unwrap_or_default())?;
         let body = json!({
             "league": league,
             "code": code,
@@ -315,7 +352,7 @@ pub async fn build_tracking_enable(app: AppHandle, record_id: String, code: Stri
             "disabledStages": disabled_stages,
             "stages": stages,
         });
-        let summary = send_signed_in_raw::<TrackingSummary>(&app, || Call::put(record_path(&record_id, "tracking"), body.clone()).timeout(std::time::Duration::from_secs(60))).map_err(describe)?;
+        let summary = send_signed_in_raw::<TrackingSummary>(&app, || Call::put(record_path(game, &record_id, "tracking"), body.clone()).timeout(std::time::Duration::from_secs(60))).map_err(describe)?;
         app.state::<MarketService>().wake();
         Ok(summary)
     })
@@ -323,24 +360,24 @@ pub async fn build_tracking_enable(app: AppHandle, record_id: String, code: Stri
 }
 
 #[tauri::command]
-pub async fn build_tracking_update(app: AppHandle, record_id: String, active_stage: u32, disabled_stages: Vec<u32>) -> Result<(), String> {
+pub async fn build_tracking_update(app: AppHandle, record_id: String, active_stage: u32, disabled_stages: Vec<u32>, game: Option<Game>) -> Result<(), String> {
     blocking(move || {
         let body = json!({ "activeStage": active_stage, "disabledStages": disabled_stages });
-        send_signed_in_raw::<Option<Value>>(&app, || Call::patch(record_path(&record_id, "tracking"), body.clone())).map(|_| ()).map_err(describe)
+        send_signed_in_raw::<Option<Value>>(&app, || Call::patch(record_path(game, &record_id, "tracking"), body.clone())).map(|_| ()).map_err(describe)
     })
     .await
 }
 
 #[tauri::command]
-pub async fn build_tracking_disable(app: AppHandle, record_id: String) -> Result<(), String> {
-    blocking(move || send_signed_in_raw::<Option<Value>>(&app, || Call::delete(record_path(&record_id, "tracking"))).map(|_| ()).map_err(describe)).await
+pub async fn build_tracking_disable(app: AppHandle, record_id: String, game: Option<Game>) -> Result<(), String> {
+    blocking(move || send_signed_in_raw::<Option<Value>>(&app, || Call::delete(record_path(game, &record_id, "tracking"))).map(|_| ()).map_err(describe)).await
 }
 
 /// «Оценить сейчас»: поиски выбранного этапа — в начало очереди, свой искатель — сразу за дело.
 #[tauri::command]
-pub async fn build_tracking_refresh(app: AppHandle, record_id: String) -> Result<RefreshResult, String> {
+pub async fn build_tracking_refresh(app: AppHandle, record_id: String, game: Option<Game>) -> Result<RefreshResult, String> {
     blocking(move || {
-        let result = send_signed_in_raw::<RefreshResult>(&app, || Call::post(record_path(&record_id, "tracking/refresh"), json!({}))).map_err(describe)?;
+        let result = send_signed_in_raw::<RefreshResult>(&app, || Call::post(record_path(game, &record_id, "tracking/refresh"), json!({}))).map_err(describe)?;
         app.state::<MarketService>().wake();
         Ok(result)
     })
@@ -349,22 +386,25 @@ pub async fn build_tracking_refresh(app: AppHandle, record_id: String) -> Result
 
 /// Цена этапов сейчас и история: `range` — `week`, `month`, `all`.
 #[tauri::command]
-pub async fn build_price(app: AppHandle, record_id: String, range: String) -> Result<BuildPrice, String> {
-    blocking(move || send_signed_in_raw::<BuildPrice>(&app, || Call::get(record_path(&record_id, "price")).query("range", range.clone())).map_err(describe)).await
+pub async fn build_price(app: AppHandle, record_id: String, range: String, game: Option<Game>) -> Result<BuildPrice, String> {
+    blocking(move || send_signed_in_raw::<BuildPrice>(&app, || Call::get(record_path(game, &record_id, "price")).query("range", range.clone())).map_err(describe)).await
 }
 
 /// Цена выбранного этапа у всех отслеживаемых билдов (бейджи библиотеки).
 #[tauri::command]
-pub async fn build_prices(app: AppHandle) -> Result<Vec<BuildPriceSummary>, String> {
-    blocking(move || send_signed_in_raw::<BuildPrices>(&app, || Call::get("/v1/builds/prices")).map(|r| r.builds).map_err(describe)).await
+pub async fn build_prices(app: AppHandle, game: Option<Game>) -> Result<Vec<BuildPriceSummary>, String> {
+    blocking(move || {
+        send_signed_in_raw::<BuildPrices>(&app, || Call::get(format!("{}/builds/prices", prefix(game)))).map(|r| r.builds).map_err(describe)
+    })
+    .await
 }
 
 /// События цены после курсора; без курсора — только курсор.
 #[tauri::command]
-pub async fn build_price_events(app: AppHandle, since: Option<i64>) -> Result<BuildPriceEvents, String> {
+pub async fn build_price_events(app: AppHandle, since: Option<i64>, game: Option<Game>) -> Result<BuildPriceEvents, String> {
     blocking(move || {
         send_signed_in_raw::<BuildPriceEvents>(&app, || {
-            let call = Call::get("/v1/market/events");
+            let call = Call::get(format!("{}/market/events", prefix(game)));
             match since {
                 Some(since) => call.query("since", since.to_string()),
                 None => call,

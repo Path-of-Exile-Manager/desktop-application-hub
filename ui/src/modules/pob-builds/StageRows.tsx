@@ -4,6 +4,7 @@ import { Badge, Button, cx, EmptyState, IconButton, Input, ItemIcon, MarketPrice
 import { iconUrl } from "@/app/dataset";
 import { openTrade } from "@/app/user-data";
 import { useCurrentGame } from "@/app/current-game";
+import { useShell } from "@/app/store";
 import { baseCurrencyOf } from "@/app/prices";
 import type { PobStageRow } from "@/generated/PobStageRow";
 import type { RowPrice } from "@/generated/RowPrice";
@@ -240,7 +241,10 @@ function tradeHint(market: RowPrice): string {
   if (trade.quotedAt) parts.push(`обновлена ${new Date(trade.quotedAt).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}`);
   if (trade.level > 0) parts.push(trade.level === 1 ? "поиск ослаблен: суммы и 4 главных мода" : "поиск ослаблен: суммы и 2 главных мода");
   if (trade.stale) parts.push("давно не обновлялась");
-  if (trade.pendingChaos != null) parts.push(`скачок до ${Math.round(trade.pendingChaos)} c ждёт перепроверки`);
+  if (trade.pendingChaos != null) {
+    const unit = useShell.getState().game === "poe2" ? "ex" : "c";
+    parts.push(`скачок до ${Math.round(trade.pendingChaos)} ${unit} ждёт перепроверки`);
+  }
   return parts.join("\n");
 }
 
