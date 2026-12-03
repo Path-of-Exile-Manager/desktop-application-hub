@@ -148,7 +148,7 @@ fn find<'a>(catalog: &'a Catalog, item: &ParsedItem, notes: &mut Vec<String>) ->
         Rarity::Rare => {
             // У неопознанного редкого одна строка — база.
             let base = item.base_type.clone().unwrap_or_else(|| item.name.clone());
-            notes.push("редкий — цена базы (оценка свойств редких предметов — позже)".into());
+            notes.push("редкий — здесь цена базы; саму вещь оценивает поиск на трейде".into());
             (base.clone(), by_rarity(catalog.find_by_name(&base), ItemRarity::Normal))
         }
         _ => (item.name.clone(), by_rarity(catalog.find_by_name(&item.name), ItemRarity::Normal)),

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ClipboardPaste, ScanSearch } from "lucide-react";
 import { Banner, Button, Card, CardSection, EmptyState, Hotkey, Page, toast } from "@/design-system";
 import { useShell } from "@/app/store";
@@ -15,8 +15,22 @@ import { LotsCard } from "./LotsCard";
 import { PriceCard } from "./PriceCard";
 import { TradeSearchCard } from "./TradeSearchCard";
 import { useLiveSearch } from "./useLiveSearch";
+import { useTradeEstimate } from "./useTradeEstimate";
+import { EstimateCard } from "./EstimateCard";
+import type { Game } from "@/generated/Game";
 import { WeaponDamageCard } from "./WeaponDamage";
 import { BossDropButton } from "@/modules/bosses/DropButton";
+
+/** Оценка по трейду; найденная ею выдача сразу становится лотами, если своего поиска ещё не было. */
+function useEstimateWithLots(owner: unknown, spec: TradeSearchSpec | null, league: string | undefined, live: ReturnType<typeof useLiveSearch>, game: Game) {
+  const estimate = useTradeEstimate(owner, spec, league);
+  const found = estimate.result?.search;
+  useEffect(() => {
+    if (found) live.adopt(found, game);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found]);
+  return estimate;
+}
 
 /**
  * Пойманный предмет в три колонки: предмет и поиск на трейде (моды с галочками и MIN/MAX), цена,
@@ -29,6 +43,7 @@ function CheckedItem({ appraisal }: { appraisal: Appraisal }) {
   const [edited, setEdited] = useState<{ owner: Appraisal; spec: TradeSearchSpec } | null>(null);
   const spec = edited?.owner === appraisal ? edited.spec : defaults;
   const live = useLiveSearch(appraisal);
+  const estimate = useEstimateWithLots(appraisal, defaults, league?.id, live, "poe1");
   const hasFilters = !!spec && spec.mods.length > 0;
 
   return (
@@ -48,6 +63,7 @@ function CheckedItem({ appraisal }: { appraisal: Appraisal }) {
         )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto">
+        <EstimateCard estimate={estimate} className="shrink-0" />
         <PriceCard appraisal={appraisal} />
         <WeaponDamageCard appraisal={appraisal} />
       </div>
@@ -74,6 +90,7 @@ function Poe2CheckedItem({ appraisal }: { appraisal: Poe2Appraisal }) {
   const [edited, setEdited] = useState<{ owner: Poe2Appraisal; spec: TradeSearchSpec } | null>(null);
   const spec = edited?.owner === appraisal ? edited.spec : defaults;
   const live = useLiveSearch(appraisal);
+  const estimate = useEstimateWithLots(appraisal, defaults, league?.id, live, "poe2");
   const hasFilters = !!spec && spec.mods.length > 0;
 
   return (
@@ -93,6 +110,7 @@ function Poe2CheckedItem({ appraisal }: { appraisal: Poe2Appraisal }) {
         )}
       </div>
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto">
+        <EstimateCard estimate={estimate} className="shrink-0" />
         <PriceCard appraisal={appraisal} game="poe2" />
       </div>
       {spec ? (

@@ -147,7 +147,7 @@ fn find_named<'a>(catalog: &'a Poe2Catalog, item: &Poe2ParsedItem, notes: &mut V
         }
         Rarity::Rare => {
             let base = item.base_type.clone().unwrap_or_else(|| item.name.clone());
-            notes.push("редкий — цену решают моды: смотрите лоты trade2".into());
+            notes.push("редкий — цену решают моды: вещь оценивает поиск на trade2".into());
             (base.clone(), by_rarity(catalog.find_by_name(&base), ItemRarity::Normal))
         }
         _ => (item.name.clone(), by_rarity(catalog.find_by_name(&item.name), ItemRarity::Normal)),

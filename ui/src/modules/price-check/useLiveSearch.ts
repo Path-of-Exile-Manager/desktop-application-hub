@@ -53,6 +53,10 @@ export function useLiveSearch(owner: unknown) {
     );
   };
 
+  /** Выдача, найденная оценкой (`trade_estimate`): лоты без второго поиска, если своего ещё не было. */
+  const adopt = (found: LiveSearch, game: Game) =>
+    setState((s) => (s.owner === owner && (s.result || s.loading) ? s : { ...EMPTY(owner), game, result: found, listings: found.listings }));
+
   const hasMore = !!state.result && state.listings.length < state.result.ids.length;
-  return { ...state, search, more, hasMore, reset: () => setState(EMPTY(owner)) };
+  return { ...state, search, more, adopt, hasMore, reset: () => setState(EMPTY(owner)) };
 }

@@ -172,6 +172,7 @@ pub fn run() {
             trade::item_search::trade_variant_spec,
             trade::live::trade_live_search,
             trade::live::trade_live_fetch,
+            trade::estimate::trade_estimate,
             leagues::leagues_status,
             leagues::leagues_refresh,
             prices::prices_status,

@@ -15,6 +15,8 @@ import { IdentifiedControl, useIdentifiedChoice } from "@/components/trade/ident
 import { WeaponDamageCompact } from "@/modules/price-check/WeaponDamage";
 import { useEquippedWeaponSync } from "@/app/weapon";
 import { BossDropButton } from "@/modules/bosses/DropButton";
+import { useTradeEstimate } from "@/modules/price-check/useTradeEstimate";
+import { estimateStep } from "@/modules/price-check/EstimateCard";
 
 /** Последняя оценка любой игры: оверлей показывает ту, что пришла позже. */
 type Shown = { game: "poe1"; appraisal: Appraisal } | { game: "poe2"; appraisal: Poe2Appraisal };
@@ -39,6 +41,9 @@ export function OverlayApp() {
   const prices = useGamePrices(game, (s) => s);
   const priceMode = usePriceMode((p) => p.mode);
   const identified = useIdentifiedChoice(shown?.appraisal.tradeSpec);
+  // Редкая или волшебная вещь: оценка поиском на трейде вместо цены базы (как в окне Price check;
+  // ядро отдаёт её одну на оба окна — второй запрос берёт из памяти).
+  const estimate = useTradeEstimate(shown?.appraisal, shown?.appraisal.tradeSpec, prices?.league);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
@@ -86,11 +91,30 @@ export function OverlayApp() {
   const price = appraisal.price;
   const tradeSpec = identified.spec;
   const league = prices?.league;
-  const priced = price ? displayPrice(price.chaosValue, prices?.divineChaos, priceMode, base) : null;
+  const estimated = estimate.result?.status === "ok" ? estimate.result.price : null;
+  const priced =
+    estimated !== null
+      ? displayPrice(estimated, prices?.divineChaos, priceMode, base)
+      : price && !estimate.applicable
+        ? displayPrice(price.chaosValue, prices?.divineChaos, priceMode, base)
+        : null;
   // Стопка валюты: сколько стоит вся.
   const stack = appraisal.item.stackSize;
   const stackTotal = price && stack && stack > 1 ? `за ${stack.toLocaleString("ru-RU")} шт. ≈ ${totalPriceText(price.chaosValue * stack, prices?.divineChaos, priceMode, base)}` : null;
-  const note = !price
+  const estimateNote = !estimate.applicable
+    ? null
+    : estimate.loading
+      ? "ищем похожие на трейде…"
+      : estimate.error
+        ? estimate.error
+        : estimate.result?.status === "ok"
+          ? `по трейду · ${estimateStep(estimate.result)} · ${estimate.result.sampled} продавцов`
+          : estimate.result
+            ? "на трейде мало похожих — оценки нет"
+            : "оценка по трейду — в окне Price check";
+  const note = estimateNote
+    ? estimateNote
+    : !price
     ? appraisal.catalogItem
       ? "в этой лиге цены нет"
       : "предмета нет в справочнике"

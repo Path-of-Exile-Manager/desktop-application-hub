@@ -103,6 +103,8 @@ type ShellState = {
   game: Game;
   /** Переключать игру самому, когда на передний план выходит окно другой игры. По умолчанию да. */
   autoSwitchGame: boolean;
+  /** Price check сам оценивает редкие и волшебные вещи поиском на трейде (`trade_estimate`). По умолчанию да. */
+  rareEstimate: boolean;
 
   openModule: (id: string) => void;
   setSim: (target: SimTarget, value: Sim) => void;
@@ -120,6 +122,7 @@ type ShellState = {
   setFarmLog: (patch: Partial<FarmLogSetting>) => void;
   setGame: (game: Game) => void;
   setAutoSwitchGame: (v: boolean) => void;
+  setRareEstimate: (v: boolean) => void;
 };
 
 export type FarmLogSetting = { enabled: boolean; path: string | null; character: string };
@@ -151,6 +154,7 @@ export const useShell = create<ShellState>()(
       farmLog: DEFAULT_FARM_LOG,
       game: "poe1",
       autoSwitchGame: true,
+      rareEstimate: true,
 
       openModule: (activeModule) => set({ activeModule }),
       setSim: (target, value) => set((s) => ({ sim: { ...s.sim, [target]: value } })),
@@ -170,6 +174,7 @@ export const useShell = create<ShellState>()(
       setFarmLog: (patch) => set((s) => ({ farmLog: { ...s.farmLog, ...patch } })),
       setGame: (game) => set({ game }),
       setAutoSwitchGame: (autoSwitchGame) => set({ autoSwitchGame }),
+      setRareEstimate: (rareEstimate) => set({ rareEstimate }),
     }),
     {
       name: "poe-manager.shell",
@@ -194,6 +199,7 @@ export const useShell = create<ShellState>()(
         marketBudget: s.marketBudget,
         game: s.game,
         autoSwitchGame: s.autoSwitchGame,
+        rareEstimate: s.rareEstimate,
       }),
     },
   ),

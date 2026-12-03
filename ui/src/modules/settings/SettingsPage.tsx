@@ -41,6 +41,16 @@ export function SettingsPage() {
             </CardSection>
           </Card>
 
+          <Card>
+            <CardHeader title="Price check" />
+            <CardSection className="flex flex-col gap-2">
+              <Checkbox checked={s.rareEstimate} onCheckedChange={s.setRareEstimate} label="Оценивать редкие и волшебные вещи поиском на трейде" />
+              <p className="text-label text-text-secondary">
+                1–3 поиска с вашего адреса на каждую проверку: все моды, затем главные. Выключено — в Price check кнопка «Оценить».
+              </p>
+            </CardSection>
+          </Card>
+
           <HoldClickCard />
           <ChatCommandsCard />
           <UpdatesCard />
