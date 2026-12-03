@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Item } from "@/design-system";
+import type { Game } from "@/generated/Game";
 import type { OpenedIn } from "@/generated/OpenedIn";
 import { deleteRecord, listRecords, putRecord, sortKeyBetween, type SyncCollection } from "./sync";
 import { inTauri } from "./window";
@@ -30,13 +31,13 @@ export type Pin = {
 /** Побайтовое сравнение ключей порядка — как у сервера и SQLite (`localeCompare` путает регистр). */
 export const bySortKey = <T extends { sortKey: string }>(a: T, b: T) => (a.sortKey < b.sortKey ? -1 : a.sortKey > b.sortKey ? 1 : 0);
 
-/** Записи коллекции; перечитываются при любом изменении данных. */
+/** Записи коллекции; перечитываются при любом изменении данных. Сменили коллекцию (игру) — `null`, пока не прочитаны. */
 export function useRecords<T>(collection: SyncCollection): T[] | null {
-  const [records, setRecords] = useState<T[] | null>(null);
+  const [state, setState] = useState<{ collection: SyncCollection; records: T[] } | null>(null);
   useEffect(() => {
     if (!inTauri) return;
     let alive = true;
-    const load = () => listRecords<T>(collection).then((r) => alive && setRecords(r));
+    const load = () => listRecords<T>(collection).then((records) => alive && setState({ collection, records }));
     void load();
     const unlisten = listen("user-data-changed", () => void load());
     return () => {
@@ -44,8 +45,16 @@ export function useRecords<T>(collection: SyncCollection): T[] | null {
       void unlisten.then((fn) => fn());
     };
   }, [collection]);
-  return records;
+  return state?.collection === collection ? state.records : null;
 }
+
+/** Коллекции поисков trade своей игры: у PoE2 — `poe2…` (shared/docs/poe2-research.md, P5). */
+export type TradeCollections = { folders: SyncCollection; bookmarks: SyncCollection; history: SyncCollection; pins: SyncCollection };
+
+export const TRADE_COLLECTIONS: Record<Game, TradeCollections> = {
+  poe1: { folders: "folders", bookmarks: "bookmarks", history: "history", pins: "pins" },
+  poe2: { folders: "poe2Folders", bookmarks: "poe2Bookmarks", history: "poe2History", pins: "poe2Pins" },
+};
 
 export const saveRecord = <T extends object>(collection: SyncCollection, record: T) => putRecord<T>(collection, record as Record<string, unknown>);
 export const removeRecord = deleteRecord;
@@ -59,10 +68,14 @@ export async function keyForMove<T extends { sortKey: string }>(sorted: T[], ind
   return sortKeyBetween(rest[to - 1]?.sortKey ?? null, rest[to]?.sortKey ?? null);
 }
 
-/** Адрес поиска на сайте торговли PoE 1. `league` — как в адресе (уже закодирована) или id лиги. */
-export function tradeUrl(tradeType: TradeType, league: string, slug: string): string {
+/**
+ * Адрес поиска на сайте торговли. `league` — как в адресе (уже закодирована) или id лиги; у PoE2 —
+ * без реалма, адрес `trade2/<тип>/poe2/<лига>/<поиск>`.
+ */
+export function tradeUrl(tradeType: TradeType, league: string, slug: string, game: Game = "poe1"): string {
   const encoded = league.includes("%") ? league : encodeURIComponent(league);
-  return `https://www.pathofexile.com/trade/${tradeType.toLowerCase()}/${encoded}/${slug}`;
+  const site = game === "poe2" ? `trade2/${tradeType.toLowerCase()}/poe2` : `trade/${tradeType.toLowerCase()}`;
+  return `https://www.pathofexile.com/${site}/${encoded}/${slug}`;
 }
 
 /** Открыть поиск: через расширение в открытой вкладке торговли, без него — в браузере. */
@@ -70,11 +83,16 @@ export function openTrade(url: string): Promise<OpenedIn> {
   return invoke<OpenedIn>("extension_open_trade", { url });
 }
 
-/** Разобрать адрес поиска: `https://www.pathofexile.com/trade/search/Allflame/Ab12Cd`. */
-export function parseTradeUrl(url: string): { tradeType: TradeType; league: string; slug: string } | null {
-  const m = url.trim().match(/^https?:\/\/(?:www\.)?pathofexile\.com\/trade\/(search|exchange)\/([^/?#]+)\/([A-Za-z0-9_-]+)/);
+/**
+ * Разобрать адрес поиска: `https://www.pathofexile.com/trade/search/Allflame/Ab12Cd` (PoE1) или
+ * `…/trade2/search/poe2/Runes%20of%20Aldur/Ab12Cd` (PoE2, лига — без реалма).
+ */
+export function parseTradeUrl(url: string): { game: Game; tradeType: TradeType; league: string; slug: string } | null {
+  const m = url.trim().match(/^https?:\/\/(?:www\.)?pathofexile\.com\/(trade2?)\/(search|exchange)\/(?:(poe2)\/)?([^/?#]+)\/([A-Za-z0-9_-]+)/);
   if (!m) return null;
-  return { tradeType: m[1].toUpperCase() as TradeType, league: m[2], slug: m[3] };
+  const poe2 = m[1] === "trade2";
+  if (poe2 !== (m[3] === "poe2")) return null;
+  return { game: poe2 ? "poe2" : "poe1", tradeType: m[2].toUpperCase() as TradeType, league: m[4], slug: m[5] };
 }
 
 export const nowIso = () => new Date().toISOString();

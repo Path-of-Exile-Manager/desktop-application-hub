@@ -14,9 +14,10 @@ use crate::account::parse_iso_ms;
 /// Коллекции в порядке отправки: папки раньше закладок.
 /// Группы билдов — раньше билдов (как папки раньше закладок).
 /// `poe2Watchlist` — watchlist Path of Exile 2: те же записи по справочнику PoE2.
-pub const COLLECTIONS: [&str; 12] = [
+/// `poe2Folders`… — поиски trade2 Path of Exile 2: записи PoE1, лига без реалма `poe2/`.
+pub const COLLECTIONS: [&str; 16] = [
     "folders", "bookmarks", "history", "pins", "watchlist", "settings", "mapRegexPresets", "pobBuildGroups", "pobBuilds", "farmProfiles", "bossKills",
-    "poe2Watchlist",
+    "poe2Watchlist", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins",
 ];
 
 const MAX_JSON_BYTES: usize = 64 * 1024;
@@ -528,7 +529,7 @@ fn parse<T: DeserializeOwned>(value: Value) -> Result<T, String> {
 /// Проверить запись коллекции и привести к форме API. Ошибка — словами, с полем.
 pub fn check(collection: &str, value: Value) -> Result<Value, String> {
     let out = match collection {
-        "folders" => {
+        "folders" | "poe2Folders" => {
             let r: Folder = parse(value)?;
             record_id("id", &r.id)?;
             text("title", &r.title, 200)?;
@@ -537,7 +538,7 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
             sort_key(&r.sort_key)?;
             serde_json::to_value(r)
         }
-        "bookmarks" => {
+        "bookmarks" | "poe2Bookmarks" => {
             let r: Bookmark = parse(value)?;
             record_id("id", &r.id)?;
             record_id("folderId", &r.folder_id)?;
@@ -547,7 +548,7 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
             sort_key(&r.sort_key)?;
             serde_json::to_value(r)
         }
-        "history" => {
+        "history" | "poe2History" => {
             let r: History = parse(value)?;
             record_id("id", &r.id)?;
             text("league", &r.league, 100)?;
@@ -556,7 +557,7 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
             date("createdAt", &r.created_at)?;
             serde_json::to_value(r)
         }
-        "pins" => {
+        "pins" | "poe2Pins" => {
             let r: Pin = parse(value)?;
             record_id("id", &r.id)?;
             text("league", &r.league, 100)?;

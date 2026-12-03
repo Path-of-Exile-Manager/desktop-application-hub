@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ExternalLink, Pin as PinIcon, PinOff } from "lucide-react";
 import { Button, Dialog, EmptyState, Page, Price, toast, type CurrencyId } from "@/design-system";
-import { removeRecord, tradeUrl, useRecords, type Pin } from "@/app/user-data";
+import { GAME_LABEL, useCurrentGame } from "@/app/current-game";
+import { TRADE_COLLECTIONS, removeRecord, tradeUrl, useRecords, type Pin } from "@/app/user-data";
 import { ItemCard } from "@/modules/price-check/ItemCard";
 import { openWithToast } from "./BookmarksPage";
 
@@ -22,16 +23,18 @@ function PinPrice({ price }: { price: Pin["price"] }) {
   );
 }
 
-/** Закреплённые лоты с сайта торговли PoE 1 (из расширения): карточка предмета, цена, продавец, поиск. */
+/** Закреплённые лоты с сайта торговли игры из шапки (из расширения): карточка предмета, цена, продавец, поиск. */
 export function PinsPage() {
-  const pins = useRecords<Pin>("pins");
+  const game = useCurrentGame();
+  const collection = TRADE_COLLECTIONS[game].pins;
+  const pins = useRecords<Pin>(collection);
   const [clearing, setClearing] = useState(false);
   const sorted = [...(pins ?? [])].sort((a, b) => (a.pinnedAt < b.pinnedAt ? 1 : a.pinnedAt > b.pinnedAt ? -1 : 0));
 
   return (
     <Page
       title="Закреплённые"
-      subtitle="Лоты, закреплённые на сайте торговли PoE 1 с расширением"
+      subtitle={`Лоты, закреплённые на сайте торговли ${GAME_LABEL[game]} с расширением`}
       actions={
         <Button icon={PinOff} disabled={sorted.length === 0} onClick={() => setClearing(true)}>
           Открепить все
@@ -51,10 +54,10 @@ export function PinsPage() {
                 <PinPrice price={p.price} />
                 {p.seller?.account && <span className="truncate text-label text-text-secondary">продавец {p.seller.account}</span>}
                 <span className="min-w-0 flex-1 truncate text-label text-text-secondary">· {p.searchTitle}</span>
-                <Button variant="ghost" icon={ExternalLink} className="h-7 text-label" onClick={() => openWithToast(tradeUrl(p.tradeType, p.league, p.slug))}>
+                <Button variant="ghost" icon={ExternalLink} className="h-7 text-label" onClick={() => openWithToast(tradeUrl(p.tradeType, p.league, p.slug, game))}>
                   Поиск
                 </Button>
-                <Button variant="ghost" icon={PinOff} className="h-7 text-label" onClick={() => removeRecord("pins", p.id).catch(fail("Не откреплено"))}>
+                <Button variant="ghost" icon={PinOff} className="h-7 text-label" onClick={() => removeRecord(collection, p.id).catch(fail("Не откреплено"))}>
                   Открепить
                 </Button>
               </div>
@@ -74,7 +77,7 @@ export function PinsPage() {
               variant="primary"
               icon={PinOff}
               onClick={async () => {
-                for (const p of sorted) await removeRecord("pins", p.id).catch(fail("Не откреплено"));
+                for (const p of sorted) await removeRecord(collection, p.id).catch(fail("Не откреплено"));
                 setClearing(false);
               }}
             >

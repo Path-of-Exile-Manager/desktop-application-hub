@@ -104,9 +104,9 @@ const STASH: ModuleDef = {
 
 /** Данные сайта торговли — общие с расширением браузера (Ф10). */
 const TRADE_DATA: ModuleDef[] = [
-  { id: "bookmarks", label: "Закладки", icon: Bookmark, group: "data", component: BookmarksPage, keywords: "папки поиски сайт торговли trade" },
-  { id: "history", label: "История", icon: History, group: "data", component: HistoryPage, keywords: "поиски сайт торговли trade" },
-  { id: "pins", label: "Закреплённые", icon: Pin, group: "data", component: PinsPage, keywords: "пины лоты сайт торговли trade" },
+  { id: "bookmarks", label: "Закладки", icon: Bookmark, group: "data", component: BookmarksPage, keywords: "папки поиски сайт торговли trade", games: BOTH_GAMES },
+  { id: "history", label: "История", icon: History, group: "data", component: HistoryPage, keywords: "поиски сайт торговли trade", games: BOTH_GAMES },
+  { id: "pins", label: "Закреплённые", icon: Pin, group: "data", component: PinsPage, keywords: "пины лоты сайт торговли trade", games: BOTH_GAMES },
 ];
 
 const ANCIENT_ORB: ModuleDef = {

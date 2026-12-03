@@ -23,7 +23,11 @@ export type SyncCollection =
   | "pobBuilds"
   | "farmProfiles"
   | "bossKills"
-  | "poe2Watchlist";
+  | "poe2Watchlist"
+  | "poe2Folders"
+  | "poe2Bookmarks"
+  | "poe2History"
+  | "poe2Pins";
 
 export const useSync = create<{ status: SyncStatus | null }>(() => ({ status: null }));
 

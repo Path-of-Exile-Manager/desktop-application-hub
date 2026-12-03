@@ -25,7 +25,8 @@ use crate::sync::bridge::{self as data, Change};
 pub const EVENT: &str = "extension-status";
 
 /// Что умеет приложение по мосту (расширение смотрит на это в `welcome`).
-const FEATURES: &[&str] = &["account", "open-trade", "data"];
+/// `poe2-sync` — приложение принимает и отдаёт папки, закладки, историю и пины PoE2 (`poe2…`).
+const FEATURES: &[&str] = &["account", "open-trade", "data", "poe2-sync"];
 /// Сколько ждать, пока расширение откроет поиск, прежде чем открыть его в браузере само.
 const OPEN_TRADE_TIMEOUT: Duration = Duration::from_secs(3);
 

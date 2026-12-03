@@ -20,8 +20,22 @@ use super::sort_key;
 use super::store::Store;
 use super::{changed, RejectedRecord, SyncService};
 
-/// Коллекции, которые видит расширение (настройки и watchlist — только у десктопа).
-pub const COLLECTIONS: [&str; 4] = ["folders", "bookmarks", "history", "pins"];
+/// Коллекции, которые видит расширение (настройки и watchlist — только у десктопа). PoE2 — свои
+/// коллекции (`poe2…`, данные trade2): расширение шлёт их, только если приложение объявило
+/// возможность `poe2-sync` (`extension.rs`), иначе держит у себя.
+pub const COLLECTIONS: [&str; 8] = ["folders", "bookmarks", "history", "pins", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins"];
+
+/// Папки и их закладки каждой игры.
+const FOLDER_PAIRS: [(&str, &str); 2] = [("folders", "bookmarks"), ("poe2Folders", "poe2Bookmarks")];
+
+fn is_folders(collection: &str) -> bool {
+    FOLDER_PAIRS.iter().any(|(f, _)| *f == collection)
+}
+
+/// Папки той же игры, что закладки `collection`.
+fn folders_of(collection: &str) -> Option<&'static str> {
+    FOLDER_PAIRS.iter().find(|(_, b)| *b == collection).map(|(f, _)| *f)
+}
 
 /// Снимок не должен выйти за кадр Native Messaging (1 МиБ) — с запасом на конверт.
 const MAX_SNAPSHOT_BYTES: usize = 1000 * 1024;
@@ -51,7 +65,8 @@ fn fingerprint<'a>(title: &str, bookmarks: impl Iterator<Item = &'a Value>) -> S
 /// друг друга, выдают новым записям одни и те же `P`, `g`…) — поставить запись сразу за соседом.
 /// Иначе её не сдвинуть: между двумя равными ключами места нет (`sort_key::between` откажет).
 fn unique_sort_key(store: &Store, collection: &str, id: &str, mut value: Value) -> Value {
-    if collection != "folders" && collection != "bookmarks" {
+    let folders = is_folders(collection);
+    if !folders && folders_of(collection).is_none() {
         return value;
     }
     let key = text(&value, "sortKey");
@@ -60,7 +75,7 @@ fn unique_sort_key(store: &Store, collection: &str, id: &str, mut value: Value) 
         .list(collection)
         .unwrap_or_default()
         .iter()
-        .filter(|r| text(r, "id") != id && (collection == "folders" || text(r, "folderId") == folder))
+        .filter(|r| text(r, "id") != id && (folders || text(r, "folderId") == folder))
         .map(|r| text(r, "sortKey"))
         .collect();
     if !siblings.contains(&key) {
@@ -79,17 +94,28 @@ pub fn snapshot(app: &AppHandle) -> Value {
     let service = app.state::<SyncService>();
     let store = service.store.lock().unwrap();
     let list = |c: &str| store.list(c).unwrap_or_default();
-    let mut pins = list("pins");
-    pins.sort_by_key(|p| std::cmp::Reverse(text(p, "pinnedAt")));
+    let pins_of = |c: &str| {
+        let mut pins = list(c);
+        pins.sort_by_key(|p| std::cmp::Reverse(text(p, "pinnedAt")));
+        pins
+    };
+    // Коллекции PoE2 старое расширение не читает — лишние поля ему не мешают.
     let mut value = json!({
         "revision": std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
         "folders": list("folders"),
         "bookmarks": list("bookmarks"),
         "history": list("history"),
-        "pins": pins,
+        "pins": pins_of("pins"),
+        "poe2Folders": list("poe2Folders"),
+        "poe2Bookmarks": list("poe2Bookmarks"),
+        "poe2History": list("poe2History"),
+        "poe2Pins": pins_of("poe2Pins"),
     });
+    // Не влезает — без самых старых пинов, сначала из более длинного списка.
     while value.to_string().len() > MAX_SNAPSHOT_BYTES {
-        let Some(pins) = value["pins"].as_array_mut().filter(|p| !p.is_empty()) else { break };
+        let len = |key: &str| value[key].as_array().map_or(0, Vec::len);
+        let key = if len("poe2Pins") > len("pins") { "poe2Pins" } else { "pins" };
+        let Some(pins) = value[key].as_array_mut().filter(|p| !p.is_empty()) else { break };
         pins.pop();
         value["truncated"] = json!(true);
     }
@@ -107,27 +133,30 @@ pub fn apply(app: &AppHandle, mut changes: Vec<Change>, first: bool) -> Vec<Reje
     {
         let store = service.store.lock().unwrap();
 
-        // Первое подключение: папка расширения → папка здесь с тем же отпечатком.
+        // Первое подключение: папка расширения → папка здесь с тем же отпечатком (в каждой игре
+        // своя пара коллекций; id папок у игр разные, карта общая).
         let mut folder_map: HashMap<String, String> = HashMap::new();
         let mut desktop_searches: HashMap<String, BTreeSet<String>> = HashMap::new();
         if first {
-            let folders = store.list("folders").unwrap_or_default();
-            let bookmarks = store.list("bookmarks").unwrap_or_default();
-            let mut by_print: HashMap<String, String> = HashMap::new();
-            for f in &folders {
-                let id = text(f, "id");
-                let inside: Vec<&Value> = bookmarks.iter().filter(|b| text(b, "folderId") == id).collect();
-                desktop_searches.insert(id.clone(), inside.iter().map(|b| format!("{}:{}", text(b, "tradeType"), text(b, "slug"))).collect());
-                by_print.insert(fingerprint(&text(f, "title"), inside.into_iter()), id);
-            }
-            for c in changes.iter().filter(|c| c.collection == "folders") {
-                let Some(record) = &c.record else { continue };
-                if store.get("folders", &c.id).is_some() {
-                    continue;
+            for (folders_name, bookmarks_name) in FOLDER_PAIRS {
+                let folders = store.list(folders_name).unwrap_or_default();
+                let bookmarks = store.list(bookmarks_name).unwrap_or_default();
+                let mut by_print: HashMap<String, String> = HashMap::new();
+                for f in &folders {
+                    let id = text(f, "id");
+                    let inside: Vec<&Value> = bookmarks.iter().filter(|b| text(b, "folderId") == id).collect();
+                    desktop_searches.insert(id.clone(), inside.iter().map(|b| format!("{}:{}", text(b, "tradeType"), text(b, "slug"))).collect());
+                    by_print.insert(fingerprint(&text(f, "title"), inside.into_iter()), id);
                 }
-                let inside = changes.iter().filter(|b| b.collection == "bookmarks").filter_map(|b| b.record.as_ref()).filter(|b| text(b, "folderId") == c.id);
-                if let Some(target) = by_print.get(&fingerprint(&text(record, "title"), inside)) {
-                    folder_map.insert(c.id.clone(), target.clone());
+                for c in changes.iter().filter(|c| c.collection == folders_name) {
+                    let Some(record) = &c.record else { continue };
+                    if store.get(folders_name, &c.id).is_some() {
+                        continue;
+                    }
+                    let inside = changes.iter().filter(|b| b.collection == bookmarks_name).filter_map(|b| b.record.as_ref()).filter(|b| text(b, "folderId") == c.id);
+                    if let Some(target) = by_print.get(&fingerprint(&text(record, "title"), inside)) {
+                        folder_map.insert(c.id.clone(), target.clone());
+                    }
                 }
             }
         }
@@ -139,11 +168,11 @@ pub fn apply(app: &AppHandle, mut changes: Vec<Change>, first: bool) -> Vec<Reje
                 continue;
             }
             // Склеенная папка уже есть здесь.
-            if collection == "folders" && folder_map.contains_key(&change.id) {
+            if is_folders(collection) && folder_map.contains_key(&change.id) {
                 continue;
             }
             let mut record = change.record;
-            if collection == "bookmarks"
+            if folders_of(collection).is_some()
                 && let Some(r) = record.as_mut()
                     && let Some(target) = folder_map.get(&text(r, "folderId")) {
                         let key = format!("{}:{}", text(r, "tradeType"), text(r, "slug"));

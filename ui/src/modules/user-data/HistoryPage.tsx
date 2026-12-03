@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { ExternalLink, History, Trash2, Zap } from "lucide-react";
 import { Button, Card, CardSection, Dialog, EmptyState, IconButton, Page, StatusBadge, toast } from "@/design-system";
-import { removeRecord, tradeUrl, useRecords, type HistoryEntry } from "@/app/user-data";
+import { GAME_LABEL, useCurrentGame } from "@/app/current-game";
+import { TRADE_COLLECTIONS, removeRecord, tradeUrl, useRecords, type HistoryEntry } from "@/app/user-data";
 import { openWithToast } from "./BookmarksPage";
 
 const fail = (title: string) => (e: unknown) => toast({ status: "warning", title, description: String(e) });
@@ -15,16 +16,19 @@ const leagueLabel = (league: string) => {
   }
 };
 
-/** История поисков на сайте торговли PoE 1 (из расширения): открыть, удалить, очистить. */
+/** История поисков на сайте торговли игры из шапки (из расширения): открыть, удалить, очистить. */
 export function HistoryPage() {
-  const entries = useRecords<HistoryEntry>("history");
+  const game = useCurrentGame();
+  const collection = TRADE_COLLECTIONS[game].history;
+  const entries = useRecords<HistoryEntry>(collection);
   const [clearing, setClearing] = useState(false);
   const sorted = [...(entries ?? [])].sort((a, b) => (a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+  const open = (h: HistoryEntry) => openWithToast(tradeUrl(h.tradeType, h.league, h.slug, game));
 
   return (
     <Page
       title="История"
-      subtitle="Поиски, открытые на сайте торговли PoE 1 с расширением"
+      subtitle={`Поиски, открытые на сайте торговли ${GAME_LABEL[game]} с расширением`}
       actions={
         <Button icon={Trash2} disabled={sorted.length === 0} onClick={() => setClearing(true)}>
           Очистить
@@ -42,7 +46,7 @@ export function HistoryPage() {
               {sorted.map((h) => (
                 <li key={h.id} className="flex items-center gap-3 border-b border-border-subtle py-1.5 last:border-b-0">
                   <span className="w-24 shrink-0 font-mono text-caption text-text-secondary">{when(h.createdAt)}</span>
-                  <button type="button" className="min-w-0 flex-1 truncate text-left text-body hover:text-text-accent" onClick={() => openWithToast(tradeUrl(h.tradeType, h.league, h.slug))}>
+                  <button type="button" className="min-w-0 flex-1 truncate text-left text-body hover:text-text-accent" onClick={() => open(h)}>
                     {h.title}
                   </button>
                   {h.isLive && (
@@ -51,8 +55,8 @@ export function HistoryPage() {
                     </StatusBadge>
                   )}
                   <span className="shrink-0 text-caption text-text-secondary">{leagueLabel(h.league)}</span>
-                  <IconButton icon={ExternalLink} label="Открыть на сайте торговли" onClick={() => openWithToast(tradeUrl(h.tradeType, h.league, h.slug))} />
-                  <IconButton icon={Trash2} label="Удалить из истории" onClick={() => removeRecord("history", h.id).catch(fail("Не удалено"))} />
+                  <IconButton icon={ExternalLink} label="Открыть на сайте торговли" onClick={() => open(h)} />
+                  <IconButton icon={Trash2} label="Удалить из истории" onClick={() => removeRecord(collection, h.id).catch(fail("Не удалено"))} />
                 </li>
               ))}
             </ul>
@@ -71,7 +75,7 @@ export function HistoryPage() {
               variant="primary"
               icon={Trash2}
               onClick={async () => {
-                for (const h of sorted) await removeRecord("history", h.id).catch(fail("Не удалено"));
+                for (const h of sorted) await removeRecord(collection, h.id).catch(fail("Не удалено"));
                 setClearing(false);
               }}
             >
