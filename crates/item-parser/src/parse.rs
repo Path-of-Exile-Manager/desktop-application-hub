@@ -66,7 +66,8 @@ pub fn parse(text: &str) -> Result<ParsedItem, ParseError> {
     Ok(item)
 }
 
-fn split_sections(text: &str) -> Vec<Vec<&str>> {
+/// Секции текста через `--------`; пустые строки и пустые секции отброшены.
+pub fn split_sections(text: &str) -> Vec<Vec<&str>> {
     let mut sections: Vec<Vec<&str>> = vec![Vec::new()];
     for line in text.lines() {
         let line = line.trim_end();
@@ -186,13 +187,13 @@ fn damage_ranges(text: &str) -> Vec<DamageRange> {
 }
 
 /// Первое дробное число: `1.45 (augmented)` → 1.45, `6.50%` → 6.5; запятая в дроби — тоже.
-fn leading_decimal(text: &str) -> Option<f64> {
+pub fn leading_decimal(text: &str) -> Option<f64> {
     let number: String = text.trim().chars().take_while(|c| c.is_ascii_digit() || *c == '.' || *c == ',').collect();
     number.replace(',', ".").parse().ok()
 }
 
 /// Первое число строки: `+20% (augmented)` → 20, `20 (Max)` → 20.
-fn leading_number(text: &str) -> Option<u32> {
+pub fn leading_number(text: &str) -> Option<u32> {
     let digits: String = text.trim_start_matches(|c: char| !c.is_ascii_digit()).chars().take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }
@@ -302,7 +303,7 @@ fn strip_marks(line: &str) -> String {
 }
 
 /// Разметка условий в названиях (`<<set:MS>><<set:M>>…`, `<if:MS>{…}`): первое условие истинно.
-fn clean_markup(line: &str) -> String {
+pub fn clean_markup(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while let Some(at) = rest.find("<<set:") {

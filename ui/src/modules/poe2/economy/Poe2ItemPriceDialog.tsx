@@ -4,10 +4,12 @@ import { iconUrl, itemNameIn, type NameLanguage, type Poe2CatalogItem } from "@/
 import { useCurrentLeague } from "@/app/leagues";
 import { priceVariants, type Price } from "@/app/prices";
 import { variantLabel } from "@/app/watchlist";
+import { poe2VariantSpec } from "@/components/trade/spec";
+import { TradeButton } from "@/components/trade/TradeButton";
 import { PriceDetails, WatchButton } from "@/modules/price-check/PriceCard";
 
 // Предмет PoE2 с подробной ценой — «Экономика» и Watchlist в режиме PoE2. Как окно PoE1
-// (WatchDetailsDialog), но по справочнику PoE2 и без поиска на трейде: trade2 — фаза P4.
+// (WatchDetailsDialog), но по справочнику PoE2; «Трейд» ищет на trade2.
 
 const KIND_LABEL: Record<Poe2CatalogItem["kind"], string> = {
   EQUIPMENT: "Снаряжение",
@@ -107,6 +109,7 @@ export function Poe2ItemPriceDialog({
       className="max-h-[92vh] w-300"
       footer={
         <>
+          <TradeButton variant="secondary" spec={() => poe2VariantSpec(item.id, variantKey)} league={league?.id} />
           <WatchButton itemId={item.id} variantKey={variantKey} game="poe2" />
           <Button onClick={onClose}>Закрыть</Button>
         </>

@@ -15,6 +15,7 @@ import {
   RARITY_TEXT,
   toast,
   Tooltip,
+  usePriceDisplay,
   usePriceText,
   type CurrencyId,
   type ItemMod,
@@ -36,9 +37,28 @@ const ROW_HEIGHT = 92;
 
 const RARITY: Record<string, Rarity> = { Normal: "normal", Magic: "magic", Rare: "rare", Unique: "unique", Gem: "gem", Currency: "currency", DivinationCard: "divination" };
 
-const MOD_KIND: Record<string, ModKind> = { implicit: "implicit", explicit: "explicit", crafted: "crafted", fractured: "fractured", enchant: "enchant", scourge: "enchant", crucible: "explicit" };
+const MOD_KIND: Record<string, ModKind> = {
+  implicit: "implicit",
+  explicit: "explicit",
+  crafted: "crafted",
+  fractured: "fractured",
+  enchant: "enchant",
+  scourge: "enchant",
+  crucible: "explicit",
+  rune: "enchant",
+  desecrated: "explicit",
+};
 
-const toMod = (m: LiveMod): ItemMod => ({ kind: MOD_KIND[m.kind] ?? "explicit", affix: m.affix ?? undefined, tier: m.tier, segments: [m.text] });
+/** Виды модов trade2, которых нет в PoE1, — подписью тега. */
+const TAGGED = new Set(["rune", "desecrated", "mutated", "sanctum", "skill"]);
+
+const toMod = (m: LiveMod): ItemMod => ({
+  kind: MOD_KIND[m.kind] ?? "explicit",
+  tag: TAGGED.has(m.kind) ? m.kind : undefined,
+  affix: m.affix ?? undefined,
+  tier: m.tier,
+  segments: [m.text],
+});
 
 /** «5 мин», «3 ч», «2 дн» назад. */
 function ago(iso: string | null): string | null {
@@ -56,6 +76,8 @@ const STATUS: Record<string, { label: string; dot: string }> = {
 
 function LotPrice({ price }: { price: LivePrice }) {
   const text = usePriceText();
+  // `price.chaos` — в базовой валюте игры (exalted в PoE2).
+  const { base } = usePriceDisplay();
   return (
     <div className="flex shrink-0 flex-col items-end text-right">
       {price.currency in CURRENCY ? (
@@ -68,7 +90,7 @@ function LotPrice({ price }: { price: LivePrice }) {
         </span>
       )}
       {/* Пересчёт дешёвого лота («≈ 22 / c») только путает — показываем от половины chaos. */}
-      {price.chaos !== null && price.chaos >= 0.5 && price.currency !== "chaos" && <span className="font-mono text-caption text-text-secondary">≈ {text(price.chaos, true)}</span>}
+      {price.chaos !== null && price.chaos >= 0.5 && price.currency !== base && <span className="font-mono text-caption text-text-secondary">≈ {text(price.chaos, true)}</span>}
     </div>
   );
 }

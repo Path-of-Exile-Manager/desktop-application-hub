@@ -91,5 +91,8 @@ export function specError(spec: TradeSearchSpec): string | null {
 /** Спецификация по записи справочника и ключу варианта цены (Watchlist). */
 export const variantSpec = (itemId: string, variantKey: string) => invoke<TradeSearchSpec>("trade_variant_spec", { itemId, variantKey });
 
+/** То же для справочника PoE2: поиск на trade2. */
+export const poe2VariantSpec = (itemId: string, variantKey: string) => invoke<TradeSearchSpec>("poe2_trade_variant_spec", { itemId, variantKey });
+
 /** Запрос по спецификации: тело и ссылка для лиги. */
 export const tradeQuery = (spec: TradeSearchSpec, league: string | null) => invoke<TradeQuery>("trade_query", { spec, league });

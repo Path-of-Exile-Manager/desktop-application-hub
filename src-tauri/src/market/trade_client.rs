@@ -9,7 +9,10 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::game::Game;
+
 const TRADE: &str = "https://www.pathofexile.com/api/trade";
+const TRADE2: &str = "https://www.pathofexile.com/api/trade2";
 const TIMEOUT: Duration = Duration::from_secs(30);
 /// Предложений в одном fetch и в отчёте.
 pub const FETCH_LIMIT: usize = 10;
@@ -103,15 +106,32 @@ impl TradeClient {
 
     /// Поиск: id запроса, сколько всего, id первых до 100 предложений. `league` — как его называет сайт.
     pub fn search(&mut self, league: &str, payload: &Value) -> Result<SearchResponse, TradeError> {
-        let url = format!("{TRADE}/search/{}", encode(league));
+        self.search_in(Game::Poe1, league, payload)
+    }
+
+    /// Поиск на сайте игры: PoE2 — `trade2/search/poe2/<лига>`. Лимиты у trade1 и trade2 общие
+    /// (одни политики на IP), поэтому клиент один на обе игры.
+    pub fn search_in(&mut self, game: Game, league: &str, payload: &Value) -> Result<SearchResponse, TradeError> {
+        let url = match game {
+            Game::Poe1 => format!("{TRADE}/search/{}", encode(league)),
+            Game::Poe2 => format!("{TRADE2}/search/poe2/{}", encode(league)),
+        };
         let response = self.agent.post(&url).header("Accept", "application/json").send_json(payload);
         self.read(response)
     }
 
     /// Предложения по id (не больше 10 за раз) из поиска `query`: ответ сайта как есть.
     pub fn fetch(&mut self, ids: &[String], query: &str) -> Result<Vec<Value>, TradeError> {
+        self.fetch_in(Game::Poe1, ids, query)
+    }
+
+    /// Предложения на сайте игры: PoE2 — `trade2/fetch/…&realm=poe2`.
+    pub fn fetch_in(&mut self, game: Game, ids: &[String], query: &str) -> Result<Vec<Value>, TradeError> {
         let ids: Vec<&str> = ids.iter().take(FETCH_LIMIT).map(String::as_str).collect();
-        let url = format!("{TRADE}/fetch/{}?query={}", ids.join(","), encode(query));
+        let url = match game {
+            Game::Poe1 => format!("{TRADE}/fetch/{}?query={}", ids.join(","), encode(query)),
+            Game::Poe2 => format!("{TRADE2}/fetch/{}?query={}&realm=poe2", ids.join(","), encode(query)),
+        };
         let response = self.agent.get(&url).header("Accept", "application/json").call();
         let fetched: Value = self.read(response)?;
         Ok(fetched.get("result").and_then(Value::as_array).cloned().unwrap_or_default().into_iter().filter(|v| !v.is_null()).collect())

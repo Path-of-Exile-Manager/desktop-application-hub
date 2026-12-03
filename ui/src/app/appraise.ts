@@ -5,7 +5,9 @@ import { create } from "zustand";
 import { toast } from "@/design-system";
 import type { Appraisal } from "@/generated/Appraisal";
 import type { CaptureFailure } from "@/generated/CaptureFailure";
+import type { Poe2Appraisal } from "@/generated/Poe2Appraisal";
 import { appraisalToItem } from "./item-view";
+import { poe2AppraisalToItem } from "./poe2-item-view";
 import { useShell } from "./store";
 import { inTauri } from "./window";
 
@@ -13,10 +15,15 @@ import { inTauri } from "./window";
 // (src-tauri/src/appraise.rs, crates/item-parser). Захват по горячей клавише — src-tauri/src/capture.rs.
 // Типы — из Rust, `pnpm gen:types`.
 
-export type { Appraisal };
+export type { Appraisal, Poe2Appraisal };
 
 /** Последняя оценка: захват по горячей клавише, из буфера или текста. */
 export const useAppraisal = create<{ last: Appraisal | null; at: number | null }>(() => ({ last: null, at: null }));
+
+/** Последняя оценка PoE2 (src-tauri/src/poe2/appraise.rs). */
+export const usePoe2Appraisal = create<{ last: Poe2Appraisal | null; at: number | null }>(() => ({ last: null, at: null }));
+
+const caughtNow = () => new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 
 /** Оценки и ошибки захвата — в стор (клавиши ядру отдаёт `useGameHotkeysSync`). Ставится один раз в корне приложения. */
 export function useCaptureSync() {
@@ -26,16 +33,18 @@ export function useCaptureSync() {
       listen<Appraisal>("item-appraised", (e) => {
         useAppraisal.setState({ last: e.payload, at: Date.now() });
         // Панель «Текущий предмет» оболочки показывает тот же предмет.
-        useShell.setState({
-          currentItem: appraisalToItem(e.payload),
-          caughtAt: new Date().toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }),
-        });
+        useShell.setState({ currentItem: appraisalToItem(e.payload), caughtAt: caughtNow() });
+      }),
+      listen<Poe2Appraisal>("poe2-item-appraised", (e) => {
+        usePoe2Appraisal.setState({ last: e.payload, at: Date.now() });
+        useShell.setState({ currentItem: poe2AppraisalToItem(e.payload), caughtAt: caughtNow() });
       }),
       listen<CaptureFailure>("item-capture-failed", (e) => toast({ status: "warning", title: "Предмет не захвачен", description: e.payload.message })),
       // «Подробнее в окне» в оверлее.
       listen<string>("open-module", (e) => useShell.getState().openModule(e.payload)),
     ];
     invoke<Appraisal | null>("item_last_appraisal").then((last) => last && useAppraisal.setState({ last, at: Date.now() }));
+    invoke<Poe2Appraisal | null>("poe2_item_last_appraisal").then((last) => last && usePoe2Appraisal.setState({ last, at: Date.now() }));
     return () => unlisteners.forEach((p) => p.then((fn) => fn()));
   }, []);
 }
@@ -45,10 +54,22 @@ export function appraiseText(text: string): Promise<Appraisal> {
   return invoke<Appraisal>("item_appraise", { text });
 }
 
+/** Оценка текста предмета PoE2. */
+export function appraisePoe2Text(text: string): Promise<Poe2Appraisal> {
+  if (!inTauri) return Promise.reject(new Error("разбор идёт в ядре — откройте в Tauri"));
+  return invoke<Poe2Appraisal>("poe2_item_appraise", { text });
+}
+
 /** Оценить предмет, скопированный в игре вручную (Ctrl+Alt+C), из буфера обмена. */
 export function appraiseClipboard(): Promise<Appraisal> {
   if (!inTauri) return Promise.reject(new Error("буфер обмена читает ядро — откройте в Tauri"));
   return invoke<Appraisal>("capture_from_clipboard");
+}
+
+/** То же для предмета PoE2. */
+export function appraisePoe2Clipboard(): Promise<Poe2Appraisal> {
+  if (!inTauri) return Promise.reject(new Error("буфер обмена читает ядро — откройте в Tauri"));
+  return invoke<Poe2Appraisal>("poe2_capture_from_clipboard");
 }
 
 /**

@@ -12,7 +12,7 @@ import { usePriceHistoryIn } from "@/app/price-history";
 const SOURCE_NAME: Record<string, string> = { NINJA: "poe.ninja", WATCH: "poe.watch", TFT: "TFT", SCOUT: "poe2scout" };
 
 /** Почему цены нет — понятными словами, без кода ошибки. */
-function noPriceReason(appraisal: Appraisal, leagueTracked: boolean | undefined): string {
+function noPriceReason(appraisal: { catalogItem: unknown }, leagueTracked: boolean | undefined): string {
   if (!appraisal.catalogItem) return "Предмета нет в справочнике.";
   if (leagueTracked === false) return "По этой лиге цены не собираются — выберите в шапке лигу с ценами.";
   return "В текущей лиге на этот предмет цены нет.";
@@ -104,9 +104,15 @@ export function PriceDetails({ price, league, stack = 0, game = "poe1" }: { pric
   );
 }
 
+/** Общее у оценок PoE1 и PoE2 — то, что показывает карточка цены. */
+type PricedAppraisal = Pick<Appraisal, "price" | "priceMatch" | "variantKey" | "notes"> & {
+  catalogItem: { id: string } | null;
+  item: { stackSize: number | null };
+};
+
 /** Цена оценённого предмета: медиана, divine, надёжность, свежесть, источники и история. */
-export function PriceCard({ appraisal, className }: { appraisal: Appraisal; className?: string }) {
-  const league = useCurrentLeague();
+export function PriceCard({ appraisal, game = "poe1", className }: { appraisal: PricedAppraisal; game?: Game; className?: string }) {
+  const league = useCurrentLeague(game);
   const price = appraisal.price;
   const watchKey = price?.variantKey ?? appraisal.variantKey ?? "";
 
@@ -127,11 +133,11 @@ export function PriceCard({ appraisal, className }: { appraisal: Appraisal; clas
           <p className="text-body text-text-secondary">{noPriceReason(appraisal, league?.pricesTracked)}</p>
         </CardSection>
       ) : (
-        <PriceDetails price={price} league={league?.id} stack={appraisal.item.stackSize ?? 0} />
+        <PriceDetails price={price} league={league?.id} stack={appraisal.item.stackSize ?? 0} game={game} />
       )}
       {appraisal.catalogItem && (
         <CardSection className="flex flex-wrap items-center gap-3">
-          <WatchButton itemId={appraisal.catalogItem.id} variantKey={watchKey} />
+          <WatchButton itemId={appraisal.catalogItem.id} variantKey={watchKey} game={game} />
           <span className="text-label text-text-secondary">{variantLabel(watchKey)}</span>
         </CardSection>
       )}

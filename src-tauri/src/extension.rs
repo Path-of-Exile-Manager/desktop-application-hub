@@ -223,12 +223,16 @@ pub enum OpenedIn {
     Browser,
 }
 
-/// Открыть поиск на сайте торговли PoE1: через расширение (в открытой вкладке торговли),
-/// без него — в браузере по умолчанию.
+/// Открыть поиск на сайте торговли: PoE1 — через расширение (в открытой вкладке торговли), без
+/// него — в браузере по умолчанию; PoE2 (`/trade2/`) — в браузере: расширение trade2 не знает.
 #[tauri::command]
 pub async fn extension_open_trade(app: AppHandle, url: String) -> Result<OpenedIn, String> {
+    if url.starts_with("https://www.pathofexile.com/trade2/") {
+        app.opener().open_url(&url, None::<&str>).map_err(|e| e.to_string())?;
+        return Ok(OpenedIn::Browser);
+    }
     if !url.starts_with("https://www.pathofexile.com/trade/") {
-        return Err("открываются только адреса сайта торговли PoE1".into());
+        return Err("открываются только адреса сайта торговли".into());
     }
     if let Some(ext) = app.try_state::<ExtensionHub>() {
         let id = uuid::Uuid::now_v7().simple().to_string();

@@ -92,7 +92,7 @@ pub fn appraisal_spec(catalog: &Catalog, stats: Option<&StatIndex>, appraisal: &
                 let enabled = wanted(m.kind);
                 // Префикс/суффикс и тир — из текста игры (с заголовком мода — точно) или угаданные `label_mods`.
                 let label = m.affix.map(|affix| ModLabel { affix, tier: m.tier, exact: m.name.is_some() });
-                m.lines.iter().map(move |l| Line { text: strip_ranges(l), kind, crafted, fractured, enabled, label })
+                m.lines.iter().map(move |l| Line::poe1(strip_ranges(l), kind, crafted, fractured, enabled, label))
             })
             .collect();
         spec.mods = spec_mods(stats, &lines, item.language, local_slot(entry));
@@ -136,10 +136,10 @@ pub fn variant_spec(catalog: &Catalog, stats: Option<&StatIndex>, entry: &Catalo
     {
         let mut lines = Vec::new();
         if let Some(n) = v.passives {
-            lines.push(Line { text: format!("Adds {n} Passive Skills"), kind: PobModKind::Enchant, crafted: false, fractured: false, enabled: true, label: None });
+            lines.push(Line::poe1(format!("Adds {n} Passive Skills"), PobModKind::Enchant, false, false, true, None));
         }
         if let Some(grant) = &v.enchant {
-            lines.push(Line { text: format!("Added Small Passive Skills grant: {grant}"), kind: PobModKind::Enchant, crafted: false, fractured: false, enabled: true, label: None });
+            lines.push(Line::poe1(format!("Added Small Passive Skills grant: {grant}"), PobModKind::Enchant, false, false, true, None));
         }
         spec.mods = spec_mods(stats, &lines, Language::En, "");
         // Число пассивов — ровно такое: 8 и 12 пассивов — разные самоцветы.
@@ -237,24 +237,33 @@ fn blight_filter(blight: Blight) -> &'static str {
 }
 
 /// Строка мода для поиска.
-struct Line {
-    text: String,
-    kind: PobModKind,
-    crafted: bool,
-    fractured: bool,
+pub(crate) struct Line {
+    pub text: String,
+    pub kind: PobModKind,
+    pub crafted: bool,
+    pub fractured: bool,
     /// Включить в поиск, если фильтр найден.
-    enabled: bool,
-    label: Option<ModLabel>,
+    pub enabled: bool,
+    pub label: Option<ModLabel>,
+    /// PoE2: свой порядок разделов статов и вид мода для подписи.
+    pub sections: Option<&'static [&'static str]>,
+    pub poe2_kind: Option<item_parser_poe2::Poe2ModKind>,
+}
+
+impl Line {
+    fn poe1(text: String, kind: PobModKind, crafted: bool, fractured: bool, enabled: bool, label: Option<ModLabel>) -> Self {
+        Self { text, kind, crafted, fractured, enabled, label, sections: None, poe2_kind: None }
+    }
 }
 
 /// Моды спецификации: стат каждой строки; второй мод с тем же статом — дубль первого.
-fn spec_mods(stats: &StatIndex, lines: &[Line], language: Language, slot: &str) -> Vec<SpecMod> {
+pub(crate) fn spec_mods(stats: &StatIndex, lines: &[Line], language: Language, slot: &str) -> Vec<SpecMod> {
     let mut owner: HashMap<String, usize> = HashMap::new();
     lines
         .iter()
         .enumerate()
         .map(|(index, line)| {
-            let query = ModQuery { line: &line.text, kind: line.kind, crafted: line.crafted, fractured: line.fractured, language };
+            let query = ModQuery { line: &line.text, kind: line.kind, crafted: line.crafted, fractured: line.fractured, language, sections: line.sections };
             let mut matched = match_mod(stats, &query, slot);
             // Расколотый мод — то, за что платят: по умолчанию ищем именно его fractured-фильтром.
             let (fractured_stat_id, fracture_only) = if line.fractured { fractured_twin(stats, &mut matched, &line.text, language) } else { (None, false) };
@@ -290,6 +299,7 @@ fn spec_mods(stats: &StatIndex, lines: &[Line], language: Language, slot: &str) 
                 unavailable,
                 duplicate_of,
                 label: line.label,
+                poe2_kind: line.poe2_kind,
             }
         })
         .collect()
@@ -297,7 +307,7 @@ fn spec_mods(stats: &StatIndex, lines: &[Line], language: Language, slot: &str) 
 
 /// Строка без диапазонов значений из расширенного описания: `+15(10-19) to maximum Life` →
 /// `+15 to maximum Life`, иначе числа диапазона попали бы в значение мода.
-fn strip_ranges(line: &str) -> String {
+pub(crate) fn strip_ranges(line: &str) -> String {
     let mut out = String::with_capacity(line.len());
     let mut rest = line;
     while let Some(open) = rest.find('(') {

@@ -13,8 +13,10 @@ use ts_rs::TS;
 
 use super::query::{build_query, TradeSearchSpec};
 use crate::dataset::DatasetService;
+use crate::game::Game;
 use crate::market::trade_client::{encode, TradeClient, TradeError};
-use crate::prices::PricesService;
+use crate::poe2::dataset::Poe2DatasetService;
+use crate::prices::{Poe2PricesService, PricesService};
 
 /// Предложений за один раз: столько сайт отдаёт в одном fetch.
 pub const PAGE: usize = 10;
@@ -75,7 +77,8 @@ pub struct LiveListing {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct LiveMod {
-    /// `implicit`, `explicit`, `crafted`, `fractured`, `enchant`, `scourge`, `crucible`.
+    /// `implicit`, `explicit`, `crafted`, `fractured`, `enchant`, `scourge`, `crucible`; PoE2 —
+    /// ещё `rune`, `desecrated`.
     pub kind: String,
     pub text: String,
     pub affix: Option<Affix>,
@@ -89,7 +92,8 @@ pub struct LivePrice {
     pub amount: f64,
     /// Как пишет сайт: `chaos`, `divine`, `alch`…
     pub currency: String,
-    /// В chaos по ценам лиги; `null` — валюты нет в справочнике или у неё нет цены.
+    /// В базовой валюте игры (chaos в PoE1, exalted в PoE2) по ценам лиги; `null` — валюты нет в
+    /// справочнике или у неё нет цены.
     pub chaos: Option<f64>,
     /// Иконка валюты из справочника (sha256).
     pub icon_sha256: Option<String>,
@@ -109,21 +113,26 @@ pub(crate) fn check_limits(client: &TradeClient, policy: &str) -> Result<(), Str
     }
 }
 
-/// Поиск по спецификации в лиге `league` и первые `PAGE` предложений.
+/// Поиск по спецификации в лиге `league` и первые `PAGE` предложений. Сайт — игры спецификации:
+/// PoE2 ищется на trade2; лимиты у сайтов общие, клиент один.
 #[tauri::command]
 pub async fn trade_live_search(app: AppHandle, spec: TradeSearchSpec, league: String) -> Result<LiveSearch, String> {
     tauri::async_runtime::spawn_blocking(move || {
+        let game = spec.game;
         let payload = build_query(&spec)?;
         let service = app.state::<LiveTradeService>();
         let mut client = service.0.lock().unwrap();
         check_limits(&client, "trade-search-request-limit")?;
-        let found = client.search(&league, &payload).map_err(describe)?;
-        let url = format!("https://www.pathofexile.com/trade/search/{}/{}", encode(&league), found.id);
+        let found = client.search_in(game, &league, &payload).map_err(describe)?;
+        let url = match game {
+            Game::Poe1 => format!("https://www.pathofexile.com/trade/search/{}/{}", encode(&league), found.id),
+            Game::Poe2 => format!("https://www.pathofexile.com/trade2/search/poe2/{}/{}", encode(&league), found.id),
+        };
         let mut listings = Vec::new();
         if !found.result.is_empty() {
             check_limits(&client, "trade-fetch-request-limit")?;
-            let raw = client.fetch(&found.result[..found.result.len().min(PAGE)], &found.id).map_err(describe)?;
-            listings = parse_listings(&app, &raw);
+            let raw = client.fetch_in(game, &found.result[..found.result.len().min(PAGE)], &found.id).map_err(describe)?;
+            listings = parse_listings(&app, &raw, game);
         }
         Ok(LiveSearch { query_id: found.id, total: found.total, ids: found.result, listings, url })
     })
@@ -131,39 +140,63 @@ pub async fn trade_live_search(app: AppHandle, spec: TradeSearchSpec, league: St
     .map_err(|e| e.to_string())?
 }
 
-/// Следующие предложения того же поиска (не больше `PAGE` id).
+/// Следующие предложения того же поиска (не больше `PAGE` id); без `game` — PoE1.
 #[tauri::command]
-pub async fn trade_live_fetch(app: AppHandle, query_id: String, ids: Vec<String>) -> Result<Vec<LiveListing>, String> {
+pub async fn trade_live_fetch(app: AppHandle, query_id: String, ids: Vec<String>, game: Option<Game>) -> Result<Vec<LiveListing>, String> {
+    let game = game.unwrap_or_default();
     tauri::async_runtime::spawn_blocking(move || {
         let service = app.state::<LiveTradeService>();
         let mut client = service.0.lock().unwrap();
         check_limits(&client, "trade-fetch-request-limit")?;
-        let raw = client.fetch(&ids[..ids.len().min(PAGE)], &query_id).map_err(describe)?;
-        Ok(parse_listings(&app, &raw))
+        let raw = client.fetch_in(game, &ids[..ids.len().min(PAGE)], &query_id).map_err(describe)?;
+        Ok(parse_listings(&app, &raw, game))
     })
     .await
     .map_err(|e| e.to_string())?
 }
 
-pub(crate) fn parse_listings(app: &AppHandle, raw: &[Value]) -> Vec<LiveListing> {
-    let catalog = app.state::<DatasetService>().catalog();
-    let prices = app.state::<PricesService>();
-    // Цена валюты в chaos: chaos — 1, остальные — по справочнику (`tradeId`) и ценам лиги.
+/// Лоты с ценой в базовой валюте игры (`chaos` у `LivePrice`: chaos в PoE1, exalted в PoE2).
+pub(crate) fn parse_listings(app: &AppHandle, raw: &[Value], game: Game) -> Vec<LiveListing> {
+    let (base, rates): (&str, RateFn) = match game {
+        Game::Poe1 => {
+            let catalog = app.state::<DatasetService>().catalog();
+            let prices = app.state::<PricesService>();
+            (
+                "chaos",
+                Box::new(move |id: &str| {
+                    let entry = catalog.as_ref().and_then(|c| c.by_trade_id(id));
+                    let price = entry.and_then(|e| prices.variants(&e.id).into_iter().find(|p| p.variant_key.is_empty())).map(|p| p.chaos_value);
+                    (price, entry.and_then(|e| e.icon_sha256.clone()))
+                }),
+            )
+        }
+        Game::Poe2 => {
+            let catalog = app.state::<Poe2DatasetService>().catalog();
+            let prices = app.state::<Poe2PricesService>();
+            (
+                "exalted",
+                Box::new(move |id: &str| {
+                    let entry = catalog.as_ref().and_then(|c| c.by_trade_id(id));
+                    let price = entry.and_then(|e| prices.variants(&e.id).into_iter().find(|p| p.variant_key.is_empty())).map(|p| p.chaos_value);
+                    (price, entry.and_then(|e| e.icon_sha256.clone()))
+                }),
+            )
+        }
+    };
+    // Цена валюты в базовой: сама базовая — 1, остальные — по справочнику (`tradeId`) и ценам лиги.
     let currency = |id: &str| -> (Option<f64>, Option<String>) {
-        let entry = catalog.as_ref().and_then(|c| c.by_trade_id(id));
-        let icon = entry.and_then(|e| e.icon_sha256.clone());
-        let chaos = if id == "chaos" {
-            Some(1.0)
-        } else {
-            entry.and_then(|e| prices.variants(&e.id).into_iter().find(|p| p.variant_key.is_empty())).map(|p| p.chaos_value)
-        };
-        (chaos, icon)
+        let (price, icon) = rates(id);
+        (if id == base { Some(1.0) } else { price }, icon)
     };
     raw.iter().filter_map(|entry| listing(entry, &currency)).collect()
 }
 
-/// Валюта сайта → её цена в chaos и иконка справочника.
-type CurrencyRate<'a> = &'a dyn Fn(&str) -> (Option<f64>, Option<String>);
+/// Цена валюты в базовой валюте игры и иконка справочника.
+type CurrencyInfo = (Option<f64>, Option<String>);
+
+/// Валюта сайта → её цена и иконка.
+type CurrencyRate<'a> = &'a dyn Fn(&str) -> CurrencyInfo;
+type RateFn<'a> = Box<dyn Fn(&str) -> CurrencyInfo + 'a>;
 
 fn listing(entry: &Value, currency: CurrencyRate) -> Option<LiveListing> {
     let item = entry.get("item")?;
@@ -176,18 +209,20 @@ fn listing(entry: &Value, currency: CurrencyRate) -> Option<LiveListing> {
         Some(LivePrice { amount, chaos: rate.map(|r| r * amount), currency: id, icon_sha256: icon })
     });
     let account = listing.get("account");
+    // Списки модов по порядку предмета в игре. GGG убрала `fracturedMods`/`craftedMods`/
+    // `desecratedMods` (21.07.2026): такие моды лежат в `explicitMods` с `flags` и `domain`, а старые
+    // списки ещё читаются для старых ответов. PoE2 добавляет `runeMods`; незнакомые `*Mods` — в конце.
+    const ORDER: [&str; 10] =
+        ["enchantMods", "scourgeMods", "implicitMods", "runeMods", "fracturedMods", "explicitMods", "desecratedMods", "craftedMods", "crucibleMods", "mutatedMods"];
+    let mut keys: Vec<&str> = ORDER.iter().copied().filter(|k| item.get(*k).is_some()).collect();
+    if let Some(object) = item.as_object() {
+        keys.extend(object.keys().map(String::as_str).filter(|k| k.ends_with("Mods") && !ORDER.contains(k) && *k != "notableProperties"));
+    }
     let mut mods = Vec::new();
-    for (key, kind) in [
-        ("enchantMods", "enchant"),
-        ("scourgeMods", "scourge"),
-        ("implicitMods", "implicit"),
-        ("fracturedMods", "fractured"),
-        ("explicitMods", "explicit"),
-        ("craftedMods", "crafted"),
-        ("crucibleMods", "crucible"),
-    ] {
+    for key in keys {
+        let list_kind = key.trim_end_matches("Mods");
         for m in item.get(key).and_then(Value::as_array).into_iter().flatten() {
-            if let Some(parsed) = live_mod(m, kind) {
+            if let Some(parsed) = live_mod(m, list_kind) {
                 mods.push(parsed);
             }
         }
@@ -213,14 +248,20 @@ fn listing(entry: &Value, currency: CurrencyRate) -> Option<LiveListing> {
     })
 }
 
-/// Мод предложения: строкой (старый ответ) или объектом `{ description, mods: [{ tier: "S2" }] }`.
-fn live_mod(value: &Value, kind: &str) -> Option<LiveMod> {
-    let (text, tier_code) = match value {
-        Value::String(s) => (s.clone(), None),
-        Value::Object(o) => (
-            o.get("description")?.as_str()?.to_string(),
-            o.get("mods").and_then(Value::as_array).and_then(|m| m.first()).and_then(|m| m.get("tier")).and_then(Value::as_str).map(str::to_string),
-        ),
+/// Мод предложения: строкой (старый ответ) или объектом `{ description, domain, flags, mods: [{ tier: "S2" }] }`.
+/// Вид — по флагу (`flags.fractured`), иначе по `domain`, иначе по списку, где лежит мод.
+fn live_mod(value: &Value, list_kind: &str) -> Option<LiveMod> {
+    let (text, tier_code, kind) = match value {
+        Value::String(s) => (s.clone(), None, list_kind.to_string()),
+        Value::Object(o) => {
+            let flag = o.get("flags").and_then(Value::as_object).and_then(|flags| flags.iter().find(|(_, v)| v.as_bool() == Some(true)).map(|(k, _)| k.clone()));
+            let domain = o.get("domain").and_then(Value::as_str).map(str::to_string);
+            (
+                o.get("description")?.as_str()?.to_string(),
+                o.get("mods").and_then(Value::as_array).and_then(|m| m.first()).and_then(|m| m.get("tier")).and_then(Value::as_str).map(str::to_string),
+                flag.or(domain).unwrap_or_else(|| list_kind.to_string()),
+            )
+        }
         _ => return None,
     };
     // `P1` — префикс 1-го тира, `S2` — суффикс 2-го; прочие коды (`R1`…) — без пометки.
@@ -229,7 +270,7 @@ fn live_mod(value: &Value, kind: &str) -> Option<LiveMod> {
         Some(("S", n)) => (Some(Affix::Suffix), n.parse().ok()),
         _ => (None, None),
     };
-    Some(LiveMod { kind: kind.to_string(), text: strip_markup(&text), affix, tier })
+    Some(LiveMod { kind, text: strip_markup(&text), affix, tier })
 }
 
 /// `[Resistances|Resistance]` → `Resistance`, `[Strength]` → `Strength`: разметка ссылок сайта.

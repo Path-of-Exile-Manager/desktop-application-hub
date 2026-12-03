@@ -1964,6 +1964,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "item-parser-poe2"
+version = "0.6.0"
+dependencies = [
+ "item-parser",
+ "serde",
+ "ts-rs",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2915,6 +2924,7 @@ dependencies = [
  "game-log",
  "game-window",
  "item-parser",
+ "item-parser-poe2",
  "keyring",
  "pob-parser",
  "rusqlite",

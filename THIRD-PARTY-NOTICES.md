@@ -3,6 +3,20 @@
 poe-manager includes code ported from the projects below. Their licenses apply to the
 listed parts.
 
+## Exiled Exchange 2
+
+Copyright (c) 2020 Alexander Drozdov, MIT License (https://github.com/Kvan7/Exiled-Exchange-2).
+
+Ported parts:
+
+- `crates/item-parser-poe2/src/strings.rs` — client strings from
+  `renderer/public/data/{en,ru}/client_strings.js`.
+- `crates/item-parser-poe2/src/parse.rs` — section rules after `renderer/src/parser/Parser.ts`
+  and `advanced-mod-desc.ts`.
+- `crates/item-parser-poe2/tests/fixtures.rs` — item texts from `renderer/specs/Parser/items.ts`.
+
+The license text is the same MIT text as below, with the copyright line above.
+
 ## PoB Trade Finder
 
 Copyright (c) 2026 Jagomeiister, MIT License.

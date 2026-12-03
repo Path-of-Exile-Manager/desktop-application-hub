@@ -113,6 +113,7 @@ pub fn run() {
             market::start(app.handle());
             updater::start(app.handle(), &app_root);
             app.manage(appraise::LastAppraisal::default());
+            app.manage(poe2::appraise::LastPoe2Appraisal::default());
             capture::start(app.handle());
             app.manage(trade::live::LiveTradeService::new());
             hotkeys::start(app.handle(), &game::current(app.handle()));
@@ -159,6 +160,9 @@ pub fn run() {
             poe2::dataset::poe2_catalog_search,
             poe2::dataset::poe2_catalog_item,
             poe2::dataset::poe2_catalog_by_trade_ids,
+            poe2::appraise::poe2_item_appraise,
+            poe2::appraise::poe2_item_last_appraisal,
+            poe2::trade::poe2_trade_variant_spec,
             trade::stats::trade_stats_lookup,
             trade::query::trade_query,
             economy::economy_overview,
@@ -198,6 +202,7 @@ pub fn run() {
             hotkeys::hotkeys_set,
             hotkeys::hotkeys_recording,
             capture::capture_from_clipboard,
+            capture::poe2_capture_from_clipboard,
             overlay::overlay_show,
             overlay::overlay_hide,
             overlay::overlay_open_main,

@@ -39,6 +39,23 @@ const CATEGORY_LABEL: Record<string, string> = {
   "jewel.cluster": "кластерные самоцветы",
   flask: "флаконы",
   tincture: "настойки",
+  // trade2 (PoE2).
+  "weapon.crossbow": "арбалеты",
+  "weapon.dagger": "кинжалы",
+  "weapon.onesword": "одноручные мечи",
+  "weapon.onemace": "одноручные булавы",
+  "weapon.spear": "копья",
+  "weapon.flail": "кистени",
+  "weapon.talisman": "талисманы",
+  "weapon.staff": "посохи",
+  "armour.focus": "фокусы",
+  "armour.buckler": "баклеры",
+  jewel: "самоцветы",
+  "flask.life": "флаконы жизни",
+  "flask.mana": "флаконы маны",
+  "flask.charm": "обереги",
+  "map.waystone": "путевые камни",
+  "map.tablet": "таблички",
 };
 
 /**

@@ -17,6 +17,12 @@ pub use item::{Affix, Blight, DamageRange, Influence, ModKind, ParsedItem, Parse
 pub use parse::parse;
 pub use strings::Language;
 
+/// Каркас текста предмета, общий для PoE1 и PoE2: им пользуется крейт `item-parser-poe2`.
+pub mod text {
+    pub use crate::parse::{clean_markup, leading_decimal, leading_number, split_sections};
+    pub use crate::strings::SECTION_SEPARATOR;
+}
+
 /// Версия парсера, чтобы её было видно в интерфейсе.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

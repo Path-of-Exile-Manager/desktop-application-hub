@@ -485,7 +485,7 @@ pub async fn cluster_base_check(app: AppHandle, key: String) -> Result<ClusterBa
                 let raw = client.fetch(&found.result, &found.id).map_err(describe)?;
                 (found, raw)
             };
-            let mut chaos: Vec<f64> = parse_listings(&app, &listings).iter().filter_map(|l| l.price.as_ref().and_then(|p| p.chaos)).filter(|c| *c > 0.0).collect();
+            let mut chaos: Vec<f64> = parse_listings(&app, &listings, crate::game::Game::Poe1).iter().filter_map(|l| l.price.as_ref().and_then(|p| p.chaos)).filter(|c| *c > 0.0).collect();
             chaos.sort_by(f64::total_cmp);
             let base_price = chaos.get((chaos.len().saturating_sub(1)) / 4).copied();
             let plans = base_price.map(|price| plans_for_base(&engine, &data, &own, target, &best.enchant_id, levels.0, price)).unwrap_or_default();

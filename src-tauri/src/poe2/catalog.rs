@@ -66,18 +66,19 @@ pub struct Poe2CatalogItem {
     pub trade_id: Option<String>,
 }
 
-// Классы, фильтры trade2 и моды прочитает проверка цен PoE2 (фаза P4); пока они только грузятся.
-#[allow(dead_code)]
 pub struct Poe2Catalog {
     pub manifest: Manifest,
     pub items: Vec<Poe2CatalogItem>,
     pub classes: Vec<ItemClass>,
     /// Фильтры модов trade2; необязательный файл, как у PoE1.
     pub trade_stats: TradeStatsIndex,
-    /// Префиксы и суффиксы предметов; необязательный.
+    /// Префиксы и суффиксы предметов; необязательный. Подписи модов PoE2 — позже.
+    #[allow(dead_code)]
     pub item_mods: ItemModsIndex,
     by_id: HashMap<String, usize>,
     by_trade_id: HashMap<String, usize>,
+    /// Нормализованное английское и русское название → записи.
+    by_name: HashMap<String, Vec<usize>>,
 }
 
 impl Poe2Catalog {
@@ -96,7 +97,53 @@ impl Poe2Catalog {
         }
         let by_id = items.iter().enumerate().map(|(i, item)| (item.id.clone(), i)).collect();
         let by_trade_id = items.iter().enumerate().filter_map(|(i, item)| item.trade_id.clone().map(|t| (t, i))).collect();
-        Self { manifest, items, classes, trade_stats, item_mods, by_id, by_trade_id }
+        let mut by_name: HashMap<String, Vec<usize>> = HashMap::new();
+        for (i, item) in items.iter().enumerate() {
+            for name in [Some(item.name.en.as_str()), item.name.ru.as_deref()].into_iter().flatten() {
+                let list = by_name.entry(normalize(name)).or_default();
+                if !list.contains(&i) {
+                    list.push(i);
+                }
+            }
+        }
+        Self { manifest, items, classes, trade_stats, item_mods, by_id, by_trade_id, by_name }
+    }
+
+    /// Записи с таким английским или русским названием.
+    pub fn find_by_name(&self, name: &str) -> Vec<&Poe2CatalogItem> {
+        self.by_name.get(&normalize(name)).map(|list| list.iter().map(|&i| &self.items[i]).collect()).unwrap_or_default()
+    }
+
+    /// База, название которой содержится в имени волшебного предмета: самое длинное совпадение
+    /// среди обычных записей, целыми словами.
+    pub fn find_base_in(&self, name: &str) -> Vec<&Poe2CatalogItem> {
+        let haystack = format!(" {} ", normalize(name));
+        let mut best: Vec<&Poe2CatalogItem> = Vec::new();
+        let mut best_len = 0;
+        for item in self.items.iter().filter(|i| i.rarity == ItemRarity::Normal) {
+            for candidate in [Some(item.name.en.as_str()), item.name.ru.as_deref()].into_iter().flatten() {
+                let needle = normalize(candidate);
+                if needle.len() >= best_len && haystack.contains(&format!(" {needle} ")) {
+                    if needle.len() > best_len {
+                        best.clear();
+                        best_len = needle.len();
+                    }
+                    if !best.iter().any(|b| b.id == item.id) {
+                        best.push(item);
+                    }
+                }
+            }
+        }
+        best
+    }
+
+    /// Id класса по названию из игры (`Crossbows`, `Нательные доспехи`).
+    pub fn class_id_by_name(&self, name: &str) -> Option<&str> {
+        let name = normalize(name);
+        self.classes
+            .iter()
+            .find(|c| normalize(&c.name.en) == name || c.name.ru.as_deref().map(normalize).as_deref() == Some(name.as_str()))
+            .map(|c| c.id.as_str())
     }
 
     pub fn get(&self, id: &str) -> Option<&Poe2CatalogItem> {

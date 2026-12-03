@@ -67,7 +67,7 @@ export function ModLine({ mod, size = "md", showTier = true, className }: ModLin
           MOD_TEXT[kind],
         )}
       >
-        {kind !== "explicit" && <ModTypeTag kind={kind} className="mr-1.5" />}
+        {(kind !== "explicit" || mod.tag) && <ModTypeTag kind={kind} label={mod.tag} className="mr-1.5" />}
         <ModText segments={mod.segments} />
       </span>
       {showTier && <TierBadge tier={mod.tier} className="mt-px" />}

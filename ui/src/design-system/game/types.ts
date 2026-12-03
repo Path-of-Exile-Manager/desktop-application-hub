@@ -21,6 +21,8 @@ export type ItemMod = {
   kind?: ModKind;
   /** 1 — лучший тир. `null` — тира нет (crafted, implicit…). */
   tier?: number | null;
+  /** Подпись тега вместо `kind` — виды модов PoE2 (`rune`, `desecrated`, `skill`). */
+  tag?: string;
   segments: ModSegment[];
 };
 

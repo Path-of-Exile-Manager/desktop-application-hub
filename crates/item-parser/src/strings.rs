@@ -197,4 +197,4 @@ pub(crate) const IMPLICIT_MARK: &str = " (implicit)";
 pub(crate) const SCOURGE_MARK: &str = " (scourge)";
 pub(crate) const FRACTURED_MARK: &str = " (fractured)";
 pub(crate) const CRAFTED_MARK: &str = " (crafted)";
-pub(crate) const SECTION_SEPARATOR: &str = "--------";
+pub const SECTION_SEPARATOR: &str = "--------";

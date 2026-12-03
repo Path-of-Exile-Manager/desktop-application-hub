@@ -1,39 +1,39 @@
 import { useEffect, useRef } from "react";
-import { SegmentedControl } from "@/design-system";
+import { SegmentedControl, Tooltip } from "@/design-system";
 import type { Game } from "@/generated/Game";
 import { useGame } from "./game";
 import { useShell } from "./store";
 
-// Игра, для которой показано приложение: PoE1 или PoE2 (shared/docs/poe2-research.md, фаза P1).
-// Пока модулей PoE2 нет, PoE2 доступна только в режиме разработчика: без него всегда PoE1.
+// Игра, для которой показано приложение: PoE1 или PoE2 (shared/docs/poe2-research.md). PoE2 открыта
+// всем как бета с фазы P4: Price check, «Экономика», Watchlist.
 
 export type { Game };
 
 export const GAME_LABEL: Record<Game, string> = { poe1: "PoE 1", poe2: "PoE 2" };
 
-/** PoE2 открыта пользователю: пока — только в режиме разработчика. */
-function poe2Available(developerMode: boolean): boolean {
-  return developerMode;
-}
-
 /** Текущая игра приложения. */
 export function useCurrentGame(): Game {
-  return useShell((s) => (poe2Available(s.developerMode) ? s.game : "poe1"));
+  return useShell((s) => s.game);
 }
 
-/** Переключатель игры в шапке; без доступа к PoE2 его нет. */
+/** Переключатель игры в шапке. */
 export function GameSwitch() {
-  const developerMode = useShell((s) => s.developerMode);
   const game = useCurrentGame();
   const setGame = useShell((s) => s.setGame);
-  if (!poe2Available(developerMode)) return null;
   return (
-    <SegmentedControl<Game>
-      aria-label="Игра"
-      value={game}
-      onValueChange={setGame}
-      options={(["poe1", "poe2"] as const).map((g) => ({ value: g, label: GAME_LABEL[g] }))}
-    />
+    <Tooltip content="Path of Exile 2 — бета: Price check, «Экономика», Watchlist" side="bottom">
+      <span className="inline-flex">
+        <SegmentedControl<Game>
+          aria-label="Игра"
+          value={game}
+          onValueChange={setGame}
+          options={[
+            { value: "poe1", label: GAME_LABEL.poe1 },
+            { value: "poe2", label: `${GAME_LABEL.poe2} β` },
+          ]}
+        />
+      </span>
+    </Tooltip>
   );
 }
 
@@ -44,7 +44,7 @@ export function GameSwitch() {
  */
 export function useGameAutoSwitch() {
   const focusedKind = useGame((s) => (s.status?.window?.focused ? s.status.window.kind : null));
-  const enabled = useShell((s) => s.autoSwitchGame && poe2Available(s.developerMode));
+  const enabled = useShell((s) => s.autoSwitchGame);
   const last = useRef<Game | null>(null);
   useEffect(() => {
     if (focusedKind === last.current) return;

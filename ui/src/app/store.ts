@@ -97,8 +97,8 @@ type ShellState = {
   chatCommands: ChatCommandSetting[];
   holdClick: HoldClickSetting;
   /**
-   * Игра, для которой показано приложение (переключатель в шапке). Пока модулей PoE2 нет,
-   * PoE2 доступна только в режиме разработчика (`useCurrentGame`, shared/docs/poe2-research.md).
+   * Игра, для которой показано приложение (переключатель в шапке). PoE2 — бета
+   * (`useCurrentGame`, shared/docs/poe2-research.md).
    */
   game: Game;
   /** Переключать игру самому, когда на передний план выходит окно другой игры. По умолчанию да. */

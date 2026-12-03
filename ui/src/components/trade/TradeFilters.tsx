@@ -17,8 +17,12 @@ const KIND: Record<PobModKind, ModKind> = {
 
 function modKind(m: SpecMod): ModKind {
   if (m.useFractured || m.fracturedStatId) return "fractured";
+  if (m.poe2Kind === "crafted") return "crafted";
   return KIND[m.kind];
 }
+
+/** Подпись тега у видов модов PoE2, которых нет в PoE1. */
+const POE2_TAG: Partial<Record<NonNullable<SpecMod["poe2Kind"]>, string>> = { rune: "rune", addedRune: "added rune", desecrated: "desecrated", skill: "skill" };
 
 /** Число из поля: пусто — `null`, не число — `undefined` (не менять). */
 function parseNumber(text: string): number | null | undefined {
@@ -69,6 +73,11 @@ export function TradeFilters({ spec, onChange, extra }: { spec: TradeSearchSpec;
               Качество ≥ <NumberField label="—" value={spec.quality} onChange={(v) => onChange({ ...spec, quality: v })} className="w-16" />
             </label>
           </>
+        ) : spec.game === "poe2" ? (
+          // В PoE2 нет связей: только гнёзда под руны.
+          <label className="flex items-center gap-2">
+            Гнёзда рун ≥ <NumberField label="—" value={spec.runeSockets} onChange={(v) => onChange({ ...spec, runeSockets: v })} className="w-16" />
+          </label>
         ) : (
           <>
             <label className="flex items-center gap-2">
@@ -114,7 +123,7 @@ export function TradeFilters({ spec, onChange, extra }: { spec: TradeSearchSpec;
                     </span>
                   </Tooltip>
                 )}
-                <ModTypeTag kind={modKind(m)} />
+                <ModTypeTag kind={modKind(m)} label={m.poe2Kind ? POE2_TAG[m.poe2Kind] : undefined} />
                 <span className={cx("min-w-0 flex-1 text-body", m.enabled && !disabled ? "text-text-primary" : "text-text-secondary")}>
                   {m.line}
                   {why && <span className="ml-2 text-label text-text-muted">{why}</span>}

@@ -2,6 +2,7 @@
 import type { ModLabel } from "./ModLabel";
 import type { ModUnavailable } from "./ModUnavailable";
 import type { PobModKind } from "./PobModKind";
+import type { Poe2ModKind } from "./Poe2ModKind";
 import type { PseudoStat } from "./PseudoStat";
 
 /**
@@ -35,4 +36,8 @@ fixedText: boolean, pseudo: PseudoStat | null, enabled: boolean, min: number | n
 /**
  * Префикс/суффикс и тир — подпись, на поиск не влияет.
  */
-label: ModLabel | null, };
+label: ModLabel | null, 
+/**
+ * Вид мода PoE2 (руна, desecrated…) — подпись; `kind` у PoE2 лишь приблизителен.
+ */
+poe2Kind: Poe2ModKind | null, };

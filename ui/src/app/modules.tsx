@@ -68,6 +68,7 @@ const PRICE_CHECK: ModuleDef = {
   component: PriceCheckPage,
   acceptsItem: true,
   keywords: "цена проверка",
+  games: BOTH_GAMES,
 };
 
 const WATCHLIST: ModuleDef = {

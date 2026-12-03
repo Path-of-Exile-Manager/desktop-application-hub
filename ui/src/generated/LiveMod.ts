@@ -3,6 +3,7 @@ import type { Affix } from "./Affix";
 
 export type LiveMod = { 
 /**
- * `implicit`, `explicit`, `crafted`, `fractured`, `enchant`, `scourge`, `crucible`.
+ * `implicit`, `explicit`, `crafted`, `fractured`, `enchant`, `scourge`, `crucible`; PoE2 —
+ * ещё `rune`, `desecrated`.
  */
 kind: string, text: string, affix: Affix | null, tier: number | null, };

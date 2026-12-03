@@ -1,12 +1,12 @@
 //! Горячие клавиши в игре, как в Awakened PoE Trade: проверка предмета под курсором и команды чата
 //! (`/hideout` на F5, `/exit` на F9…), а также Hold-to-Click (`clicker.rs`). Регистрируются только
-//! пока окно PoE1 в фокусе (`on_game_status` из `game.rs`) и в Настройках не записывают сочетание
+//! пока окно PoE1 или PoE2 в фокусе (`on_game_status` из `game.rs`) и в Настройках не записывают сочетание
 //! (`hotkeys_recording`): иначе F5 или Ctrl+D перехватывались бы в других программах.
 //! Набор задаёт интерфейс командой `hotkeys_set` (настройки сохраняет он).
 
 use std::sync::Mutex;
 
-use game_window::{GameKind, GameState, GameStatus};
+use game_window::{GameState, GameStatus};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
@@ -97,15 +97,16 @@ pub fn start(app: &AppHandle, game: &GameStatus) {
     on_game_status(app, game);
 }
 
-fn poe1_focused(status: &GameStatus) -> bool {
-    status.state == GameState::Running && status.window.as_ref().is_some_and(|w| w.kind == GameKind::Poe1 && w.focused)
+/// Окно PoE1 или PoE2 в фокусе: клавиши общие, проверка предмета выбирает игру по окну (`capture.rs`).
+fn game_focused(status: &GameStatus) -> bool {
+    status.state == GameState::Running && status.window.as_ref().is_some_and(|w| w.focused)
 }
 
 /// Игра получила или потеряла фокус — включить или снять горячие клавиши.
 pub fn on_game_status(app: &AppHandle, status: &GameStatus) {
     let Some(service) = app.try_state::<HotkeyService>() else { return };
     let mut inner = service.0.lock().unwrap();
-    inner.game_focused = poe1_focused(status);
+    inner.game_focused = game_focused(status);
     crate::clicker::set_game_focused(inner.game_focused);
     sync_registration(app, &mut inner);
 }

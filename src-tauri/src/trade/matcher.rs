@@ -65,11 +65,16 @@ pub struct ModQuery<'a> {
     pub crafted: bool,
     pub fractured: bool,
     pub language: Language,
+    /// Свой порядок разделов (PoE2: `rune`, `desecrated`, `skill`); `None` — по `kind`.
+    pub sections: Option<&'static [&'static str]>,
 }
 
 /// Порядок разделов по виду мода: сначала «родной», потом соседние (PoB путает implicit и
 /// зачарования, а часть крафтов на сайте — explicit).
 fn section_order(query: &ModQuery) -> &'static [&'static str] {
+    if let Some(sections) = query.sections {
+        return sections;
+    }
     match query.kind {
         PobModKind::Enchant => &["enchant", "implicit", "crafted", "explicit"],
         PobModKind::Scourge => &["scourge", "implicit", "explicit"],
@@ -208,16 +213,19 @@ pub fn match_mod(index: &StatIndex, query: &ModQuery, slot: &str) -> Option<Stat
     }
     let mut found = pick(index.by_exact(language, &exact), order);
     let not_implicit = !matches!(query.kind, PobModKind::Implicit | PobModKind::Enchant);
+    // trade2 пишет большинство статов без знака: «# to Strength» при «+32 to Strength» в игре.
+    let unsigned = norm.strip_prefix("+#").map(|rest| format!("#{rest}"));
+    let bases: Vec<&str> = std::iter::once(norm.as_str()).chain(unsigned.as_deref()).collect();
     if found.is_none() && prefers_local(slot) && not_implicit {
         let suffix = match language {
             Language::En => " (local)",
             Language::Ru => " (на предмете)",
         };
-        found = lookup(&format!("{norm}{suffix}"));
+        found = bases.iter().find_map(|b| lookup(&format!("{b}{suffix}")));
         local = found.is_some();
     }
     if found.is_none() {
-        found = lookup(&norm);
+        found = bases.iter().find_map(|b| lookup(b));
     }
     if found.is_none() {
         let mut candidates = Vec::new();
@@ -346,7 +354,7 @@ pub fn match_item(index: &StatIndex, item: &PobItem, slot: &str) -> Vec<ModRow> 
         .iter()
         .enumerate()
         .map(|(i, m)| {
-            let query = ModQuery { line: &m.line, kind: m.kind, crafted: m.crafted, fractured: m.fractured, language: Language::En };
+            let query = ModQuery { line: &m.line, kind: m.kind, crafted: m.crafted, fractured: m.fractured, language: Language::En, sections: None };
             let mut matched = match_mod(index, &query, slot);
             let (fractured_stat_id, fracture_only) = if m.fractured { fractured_twin(index, &mut matched, &m.line, Language::En) } else { (None, false) };
             let duplicate_of = matched.as_ref().and_then(|found| match owner.get(&found.stat_id) {

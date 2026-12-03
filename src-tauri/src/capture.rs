@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use ts_rs::TS;
 
 use crate::appraise;
+use crate::game::Game;
 
 /// Событие ошибки захвата (игра не скопировала предмет, текст не разобран).
 pub const EVENT_FAILED: &str = "item-capture-failed";
@@ -46,11 +47,15 @@ pub fn trigger(app: &AppHandle) {
         *busy = true;
     }
     let app = app.clone();
+    // Клавиши работают, пока окно игры в фокусе: игра — та, чьё окно на переднем плане.
+    let game: Game = crate::game::current(&app).window.map(|w| w.kind.into()).unwrap_or_default();
     thread::spawn(move || {
-        let result = capture_from_game().and_then(|text| appraise::appraise(&app, &text));
+        let result = capture_from_game().and_then(|text| match game {
+            Game::Poe1 => appraise::appraise(&app, &text).map(|a| appraise::publish(&app, a)),
+            Game::Poe2 => crate::poe2::appraise::appraise(&app, &text).map(|a| crate::poe2::appraise::publish(&app, a)),
+        });
         match result {
-            Ok(appraisal) => {
-                appraise::publish(&app, appraisal);
+            Ok(()) => {
                 // Захват из игры — показать цену прямо поверх неё.
                 crate::overlay::show_near_cursor(&app);
             }
@@ -94,9 +99,10 @@ fn capture_from_game() -> Result<String, String> {
     text.ok_or_else(|| "игра не скопировала предмет — наведите курсор на предмет".into())
 }
 
+/// Текст предмета: с класса, у мета-камней PoE2 (игра не пишет класс) — с редкости.
 fn is_item_text(text: &str) -> bool {
     let first = text.trim_start();
-    first.starts_with("Item Class: ") || first.starts_with("Класс предмета: ")
+    ["Item Class: ", "Класс предмета: ", "Rarity: ", "Редкость: "].iter().any(|p| first.starts_with(p))
 }
 
 /// Ctrl+Alt+C (расширенное описание предмета) через SendInput.
@@ -131,6 +137,23 @@ pub async fn capture_from_clipboard(app: AppHandle) -> Result<appraise::Appraisa
         }
         let appraisal = appraise::appraise(&handle, &text)?;
         appraise::publish(&handle, appraisal.clone());
+        Ok(appraisal)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// То же для PoE2: предмет PoE2, скопированный в игре вручную.
+#[tauri::command]
+pub async fn poe2_capture_from_clipboard(app: AppHandle) -> Result<crate::poe2::appraise::Poe2Appraisal, String> {
+    let handle = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let text = arboard::Clipboard::new().and_then(|mut c| c.get_text()).map_err(|_| "в буфере обмена нет текста".to_string())?;
+        if !is_item_text(&text) {
+            return Err("в буфере обмена не предмет Path of Exile".to_string());
+        }
+        let appraisal = crate::poe2::appraise::appraise(&handle, &text)?;
+        crate::poe2::appraise::publish(&handle, appraisal.clone());
         Ok(appraisal)
     })
     .await

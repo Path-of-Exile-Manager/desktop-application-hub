@@ -66,6 +66,8 @@ export function SettingsPage() {
                 )}
               </Field>
               <Checkbox checked={s.sidebarCollapsed} onCheckedChange={s.setSidebarCollapsed} label="Узкая боковая панель" />
+              {/* Path of Exile 2 — бета (shared/docs/poe2-research.md, P4). */}
+              <Checkbox checked={s.autoSwitchGame} onCheckedChange={s.setAutoSwitchGame} label="Переключать PoE 1 / PoE 2 по окну игры на переднем плане" />
             </CardSection>
           </Card>
 
@@ -80,16 +82,6 @@ export function SettingsPage() {
                 Пока режим выключен, приложение работает с сервером по умолчанию.
               </p>
             </CardSection>
-            {s.developerMode && (
-              <CardSection>
-                {/* Path of Exile 2 пока в разработке (shared/docs/poe2-research.md): переключатель игры есть только в этом режиме. */}
-                <Checkbox
-                  checked={s.autoSwitchGame}
-                  onCheckedChange={s.setAutoSwitchGame}
-                  label="Переключать PoE 1 / PoE 2 по окну игры на переднем плане"
-                />
-              </CardSection>
-            )}
           </Card>
         </div>
       </div>

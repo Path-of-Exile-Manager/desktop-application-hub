@@ -12,10 +12,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use ts_rs::TS;
 
 /// Игра, к которой относятся данные: лиги, цены, справочник. В интерфейсе — переключатель в шапке.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, TS)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum Game {
+    /// Без указания — PoE1: так было до поддержки PoE2.
+    #[default]
     Poe1,
     Poe2,
 }

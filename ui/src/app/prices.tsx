@@ -12,7 +12,6 @@ import type { PricesStatus } from "@/generated/PricesStatus";
 import { iconUrl, useDataset, usePoe2Dataset } from "./dataset";
 import { useCurrentLeague } from "./leagues";
 import { formatCheckedAt } from "./server";
-import { useShell } from "./store";
 import { inTauri } from "./window";
 
 // Цены текущей лиги. Загрузку, кэш и индекс ведёт ядро (src-tauri/src/prices.rs), лигу ему сообщает
@@ -44,10 +43,8 @@ export function useGamePrices<T>(game: Game, select: (status: PricesStatus | nul
 /** Подписка на состояние цен и передача ядру текущих лиг обеих игр. Ставится один раз в корне приложения. */
 export function usePricesSync() {
   const leagueId = useCurrentLeague("poe1")?.id ?? null;
-  // PoE2 спрятана за режимом разработчика (см. current-game.tsx): без него её цены не качаем.
-  const developerMode = useShell((s) => s.developerMode);
-  const poe2League = useCurrentLeague("poe2")?.id ?? null;
-  const poe2LeagueId = developerMode ? poe2League : null;
+  // Цены обеих игр держатся сразу: захват в окне PoE2 оценивается, даже если в шапке PoE1.
+  const poe2LeagueId = useCurrentLeague("poe2")?.id ?? null;
 
   useEffect(() => {
     if (!inTauri) return;

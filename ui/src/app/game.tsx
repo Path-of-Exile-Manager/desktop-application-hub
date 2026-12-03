@@ -177,8 +177,6 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
           `${name} · ${where}`,
           process,
           w.focused ? "Сейчас в фокусе" : "Сейчас в фоне",
-          // Горячие клавиши и оверлей пока только для PoE1 (поддержка PoE2 — по фазам, shared/docs/poe2-research.md).
-          ...(w.kind === "poe2" ? ["Горячие клавиши пока работают только в Path of Exile 1."] : []),
         ]}
       />
     ),

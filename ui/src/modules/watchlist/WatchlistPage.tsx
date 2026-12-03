@@ -11,7 +11,7 @@ import { usePriceHistoryIn } from "@/app/price-history";
 import { useAccount } from "@/app/account";
 import { addToWatchlist, findWatch, NOTE_MAX, removeFromWatchlist, setWatchNote, useGameWatchlist, variantLabel, type WatchEntry } from "@/app/watchlist";
 import { inTauri } from "@/app/window";
-import { variantSpec } from "@/components/trade/spec";
+import { poe2VariantSpec, variantSpec } from "@/components/trade/spec";
 import { TradeButton } from "@/components/trade/TradeButton";
 import { Poe2ItemPriceDialog } from "@/modules/poe2/economy/Poe2ItemPriceDialog";
 import { WatchDetailsDialog } from "./WatchDetailsDialog";
@@ -193,15 +193,12 @@ function WatchRow({ entry, game }: { entry: WatchEntry; game: Game }) {
         <Button variant="ghost" icon={Info} disabled={!item} aria-label={`Просмотр: ${name}`} onClick={() => setDetails(true)}>
           Просмотр
         </Button>
-        {/* Поиск на trade2 — фаза P4. */}
-        {game === "poe1" && (
-          <TradeButton
-            variant="ghost"
-            aria-label={`Искать на трейде: ${name}`}
-            spec={item ? () => variantSpec(entry.itemId, entry.variantKey) : null}
-            league={entry.leagueId ?? league?.id}
-          />
-        )}
+        <TradeButton
+          variant="ghost"
+          aria-label={`Искать на трейде: ${name}`}
+          spec={item ? () => (game === "poe2" ? poe2VariantSpec : variantSpec)(entry.itemId, entry.variantKey) : null}
+          league={entry.leagueId ?? league?.id}
+        />
         <Button variant="ghost" icon={Trash2} aria-label={`Убрать ${name}`} onClick={() => removeFromWatchlist(entry.id, game).catch(fail("Не удалено"))}>
           Убрать
         </Button>

@@ -49,10 +49,13 @@ const MOD_TAG: Partial<Record<ModKind, string>> = {
   enchant: "border-border-default text-text-secondary",
 };
 
-/** Тег типа мода: crafted — пунктир, fractured — сплошная; implicit/enchant — нейтрально. */
-export function ModTypeTag({ kind, className }: { kind: ModKind; className?: string }) {
-  if (kind === "explicit") return null;
-  return <span className={cx(badgeBase, "px-1.25 leading-4 font-semibold lowercase", MOD_TAG[kind], className)}>{kind}</span>;
+/**
+ * Тег типа мода: crafted — пунктир, fractured — сплошная; implicit/enchant — нейтрально.
+ * `label` — своя подпись (виды модов PoE2: `rune`, `desecrated`) в цвете `kind`.
+ */
+export function ModTypeTag({ kind, label, className }: { kind: ModKind; label?: string; className?: string }) {
+  if (kind === "explicit" && !label) return null;
+  return <span className={cx(badgeBase, "px-1.25 leading-4 font-semibold lowercase", MOD_TAG[kind] ?? MOD_TAG.implicit, className)}>{label ?? kind}</span>;
 }
 
 const STATE_LABEL: Record<ItemState, string> = {

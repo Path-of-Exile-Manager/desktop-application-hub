@@ -6,7 +6,8 @@ export type LivePrice = { amount: number,
  */
 currency: string, 
 /**
- * В chaos по ценам лиги; `null` — валюты нет в справочнике или у неё нет цены.
+ * В базовой валюте игры (chaos в PoE1, exalted в PoE2) по ценам лиги; `null` — валюты нет в
+ * справочнике или у неё нет цены.
  */
 chaos: number | null, 
 /**

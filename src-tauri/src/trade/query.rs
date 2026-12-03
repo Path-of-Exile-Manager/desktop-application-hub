@@ -8,6 +8,7 @@ use serde_json::{json, Map, Value};
 use ts_rs::TS;
 
 use super::matcher::{ModRow, ModUnavailable, PseudoStat};
+use crate::game::Game;
 
 /// Допуск по умолчанию: MIN = значение − 10 % (как в Awakened PoE Trade).
 pub const DEFAULT_TOLERANCE: f64 = 0.1;
@@ -50,6 +51,9 @@ pub struct SpecMod {
     pub duplicate_of: Option<usize>,
     /// Префикс/суффикс и тир — подпись, на поиск не влияет.
     pub label: Option<crate::item_mods::ModLabel>,
+    /// Вид мода PoE2 (руна, desecrated…) — подпись; `kind` у PoE2 лишь приблизителен.
+    #[serde(default)]
+    pub poe2_kind: Option<item_parser_poe2::Poe2ModKind>,
 }
 
 /// Что искать на сайте торговли.
@@ -91,6 +95,12 @@ pub struct TradeSearchSpec {
     /// Любая база этой категории: вместо `type` — `type_filters.category` (только без имени уникального).
     #[serde(default)]
     pub any_base: bool,
+    /// Чей сайт: PoE1 — `/trade`, PoE2 — `/trade2` (свои фильтры, ссылки и лимиты те же).
+    #[serde(default)]
+    pub game: Game,
+    /// PoE2: гнёзд под руны не меньше (`equipment_filters.rune_sockets`).
+    #[serde(default)]
+    pub rune_sockets: Option<u8>,
 }
 
 impl TradeSearchSpec {
@@ -114,6 +124,8 @@ impl TradeSearchSpec {
             identified: None,
             category: None,
             any_base: false,
+            game: Game::Poe1,
+            rune_sockets: None,
         }
     }
 
@@ -161,6 +173,7 @@ impl TradeSearchSpec {
                     unavailable: row.unavailable,
                     duplicate_of: row.duplicate_of,
                     label: row.label,
+                    poe2_kind: None,
                 }
             })
             .collect();
@@ -316,19 +329,23 @@ pub fn build_query(spec: &TradeSearchSpec) -> Result<Value, String> {
     }
     query.insert("stats".into(), json!([{ "type": "and", "filters": stats }]));
 
+    let poe2 = spec.game == Game::Poe2;
     let mut filters = Map::new();
     let mut misc = Map::new();
+    let mut type_filters = Map::new();
+    // trade2 перенёс уровень предмета и качество в `type_filters`.
+    let level_filters = if poe2 { &mut type_filters } else { &mut misc };
     if let Some(level) = spec.item_level {
-        misc.insert("ilvl".into(), json!({ "min": level }));
+        level_filters.insert("ilvl".into(), json!({ "min": level }));
+    }
+    if let Some(quality) = spec.quality {
+        level_filters.insert("quality".into(), json!({ "min": quality }));
     }
     for influence in &spec.influences {
         misc.insert(influence.clone(), json!({ "option": "true" }));
     }
     if let Some(level) = spec.gem_level {
         misc.insert("gem_level".into(), json!({ "min": level }));
-    }
-    if let Some(quality) = spec.quality {
-        misc.insert("quality".into(), json!({ "min": quality }));
     }
     if let Some(identified) = spec.identified {
         misc.insert("identified".into(), json!({ "option": identified.to_string() }));
@@ -345,15 +362,21 @@ pub fn build_query(spec: &TradeSearchSpec) -> Result<Value, String> {
     if !misc.is_empty() {
         filters.insert("misc_filters".into(), json!({ "filters": misc }));
     }
+    // В trade2 нет связей и `socket_filters`: гнёзда под руны — в `equipment_filters`.
     let mut sockets = Map::new();
-    if let Some(n) = spec.sockets {
-        sockets.insert("sockets".into(), json!({ "min": n }));
-    }
-    if let Some(n) = spec.links {
-        sockets.insert("links".into(), json!({ "min": n }));
+    if !poe2 {
+        if let Some(n) = spec.sockets {
+            sockets.insert("sockets".into(), json!({ "min": n }));
+        }
+        if let Some(n) = spec.links {
+            sockets.insert("links".into(), json!({ "min": n }));
+        }
     }
     if !sockets.is_empty() {
         filters.insert("socket_filters".into(), json!({ "filters": sockets }));
+    }
+    if let Some(n) = spec.rune_sockets.filter(|_| poe2) {
+        filters.insert("equipment_filters".into(), json!({ "filters": { "rune_sockets": { "min": n } } }));
     }
     let mut map = Map::new();
     if let Some(tier) = spec.map_tier {
@@ -365,7 +388,6 @@ pub fn build_query(spec: &TradeSearchSpec) -> Result<Value, String> {
     if !map.is_empty() {
         filters.insert("map_filters".into(), json!({ "filters": map }));
     }
-    let mut type_filters = Map::new();
     if let Some(category) = category {
         type_filters.insert("category".into(), json!({ "option": category }));
     }
@@ -386,6 +408,14 @@ pub fn search_url(league: &str, payload: &Value) -> String {
     format!("https://www.pathofexile.com/trade/search/{}?q={}", encode(league), encode(&payload.to_string()))
 }
 
+/// Ссылка на поиск игры: PoE2 — `trade2/search/poe2/<лига>?q=<тело>`.
+pub fn game_search_url(game: Game, league: &str, payload: &Value) -> String {
+    match game {
+        Game::Poe1 => search_url(league, payload),
+        Game::Poe2 => format!("https://www.pathofexile.com/trade2/search/poe2/{}?q={}", encode(league), encode(&payload.to_string())),
+    }
+}
+
 fn encode(text: &str) -> String {
     let mut out = String::with_capacity(text.len() * 2);
     for b in text.bytes() {
@@ -401,6 +431,6 @@ fn encode(text: &str) -> String {
 #[tauri::command]
 pub fn trade_query(spec: TradeSearchSpec, league: Option<String>) -> Result<TradeQuery, String> {
     let payload = build_query(&spec)?;
-    let url = league.map(|l| search_url(&l, &payload));
+    let url = league.map(|l| game_search_url(spec.game, &l, &payload));
     Ok(TradeQuery { payload, url })
 }

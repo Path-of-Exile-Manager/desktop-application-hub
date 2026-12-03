@@ -3,10 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { CurrencyIconsProvider, DesignSystemProvider, displayPrice, totalPriceText } from "@/design-system";
-import type { Appraisal } from "@/app/appraise";
+import type { Appraisal, Poe2Appraisal } from "@/app/appraise";
 import { useDatasetStatusSync } from "@/app/dataset";
 import { appraisalToItem } from "@/app/item-view";
-import { formatAge, isFresh, useCurrencyIcons, usePrices, type PricesStatus } from "@/app/prices";
+import { poe2AppraisalToItem } from "@/app/poe2-item-view";
+import { baseCurrencyOf, formatAge, isFresh, pricesStoreOf, useCurrencyIcons, useGamePrices, type PricesStatus } from "@/app/prices";
 import { PriceDisplay, usePriceMode, usePriceModeSync } from "@/app/price-mode";
 import { OverlayPriceCheck } from "@/modules/price-check/OverlayPriceCheck";
 import { openSpecOnTrade } from "@/components/trade/TradeButton";
@@ -15,39 +16,45 @@ import { WeaponDamageCompact } from "@/modules/price-check/WeaponDamage";
 import { useEquippedWeaponSync } from "@/app/weapon";
 import { BossDropButton } from "@/modules/bosses/DropButton";
 
+/** Последняя оценка любой игры: оверлей показывает ту, что пришла позже. */
+type Shown = { game: "poe1"; appraisal: Appraisal } | { game: "poe2"; appraisal: Poe2Appraisal };
+
 /**
- * Окно оверлея поверх игры (src-tauri/src/overlay.rs): последняя оценка предмета.
+ * Окно оверлея поверх игры (src-tauri/src/overlay.rs): последняя оценка предмета PoE1 или PoE2.
  * Esc — закрыть и вернуть фокус игре; клик мимо — закрыть, если не закреплён.
  * Высота окна подгоняется под содержимое, фон прозрачный.
  */
 export function OverlayApp() {
-  const [appraisal, setAppraisal] = useState<Appraisal | null>(null);
+  const [shown, setShown] = useState<Shown | null>(null);
   const [pinned, setPinned] = useState(false);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   const root = useRef<HTMLDivElement>(null);
+  const game = shown?.game ?? "poe1";
 
   useDatasetStatusSync();
   usePriceModeSync();
   useEquippedWeaponSync();
-  const currencyIcons = useCurrencyIcons();
-  const prices = usePrices((p) => p.status);
+  const currencyIcons = useCurrencyIcons(game);
+  const prices = useGamePrices(game, (s) => s);
   const priceMode = usePriceMode((p) => p.mode);
-  const identified = useIdentifiedChoice(appraisal?.tradeSpec);
+  const identified = useIdentifiedChoice(shown?.appraisal.tradeSpec);
 
   useEffect(() => {
     document.documentElement.style.background = "transparent";
     document.body.style.background = "transparent";
     const window = getCurrentWindow();
     const unlisteners = [
-      listen<Appraisal>("item-appraised", (e) => setAppraisal(e.payload)),
-      listen<PricesStatus>("prices-status", (e) => usePrices.setState({ status: e.payload })),
+      listen<Appraisal>("item-appraised", (e) => setShown({ game: "poe1", appraisal: e.payload })),
+      listen<Poe2Appraisal>("poe2-item-appraised", (e) => setShown({ game: "poe2", appraisal: e.payload })),
+      listen<PricesStatus>("prices-status", (e) => pricesStoreOf(e.payload.game).setState({ status: e.payload })),
       window.onFocusChanged(({ payload: focused }) => {
         if (!focused && !pinnedRef.current) void invoke("overlay_hide", { restoreGame: false });
       }),
     ];
-    invoke<Appraisal | null>("item_last_appraisal").then((last) => last && setAppraisal(last));
-    invoke<PricesStatus>("prices_status").then((status) => usePrices.setState({ status }));
+    invoke<Appraisal | null>("item_last_appraisal").then((last) => last && setShown((s) => s ?? { game: "poe1", appraisal: last }));
+    invoke<Poe2Appraisal | null>("poe2_item_last_appraisal").then((last) => last && setShown((s) => s ?? { game: "poe2", appraisal: last }));
+    for (const g of ["poe1", "poe2"] as const) invoke<PricesStatus>("prices_status", { game: g }).then((status) => pricesStoreOf(g).setState({ status }));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") void invoke("overlay_hide", { restoreGame: true });
     };
@@ -71,16 +78,18 @@ export function OverlayApp() {
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [appraisal]);
+  }, [shown]);
 
-  if (!appraisal) return null;
+  if (!shown) return null;
+  const { appraisal } = shown;
+  const base = baseCurrencyOf(game);
   const price = appraisal.price;
   const tradeSpec = identified.spec;
   const league = prices?.league;
-  const shown = price ? displayPrice(price.chaosValue, prices?.divineChaos, priceMode) : null;
+  const priced = price ? displayPrice(price.chaosValue, prices?.divineChaos, priceMode, base) : null;
   // Стопка валюты: сколько стоит вся.
   const stack = appraisal.item.stackSize;
-  const stackTotal = price && stack && stack > 1 ? `за ${stack.toLocaleString("ru-RU")} шт. ≈ ${totalPriceText(price.chaosValue * stack, prices?.divineChaos, priceMode)}` : null;
+  const stackTotal = price && stack && stack > 1 ? `за ${stack.toLocaleString("ru-RU")} шт. ≈ ${totalPriceText(price.chaosValue * stack, prices?.divineChaos, priceMode, base)}` : null;
   const note = !price
     ? appraisal.catalogItem
       ? "в этой лиге цены нет"
@@ -96,25 +105,25 @@ export function OverlayApp() {
   return (
     <DesignSystemProvider toasts={false}>
       <CurrencyIconsProvider icons={currencyIcons}>
-        <PriceDisplay>
-        <div ref={root} className="inline-block" style={maxHeight ? ({ "--overlay-max-height": `${maxHeight}px` } as CSSProperties) : undefined}>
-          <OverlayPriceCheck
-            item={appraisalToItem(appraisal)}
-            price={shown?.primary ?? null}
-            conversion={shown?.secondary ?? null}
-            priceNote={note}
-            stackTotal={stackTotal}
-            pinned={pinned}
-            onPinnedChange={setPinned}
-            onClose={() => void invoke("overlay_hide", { restoreGame: true })}
-            onOpenInWindow={() => void invoke("overlay_open_main")}
-            // Лига цен ядра — та же, что выбрана в шапке главного окна.
-            onOpenTrade={tradeSpec && league ? () => void openSpecOnTrade(tradeSpec, league).catch(() => undefined) : undefined}
-            tradeOptions={identified.applicable && <IdentifiedControl value={identified.choice} onChange={identified.setChoice} />}
-            damage={appraisal.item.weapon && <WeaponDamageCompact appraisal={appraisal} />}
-            dropAction={<BossDropButton itemId={appraisal.catalogItem?.id} block />}
-          />
-        </div>
+        <PriceDisplay game={game}>
+          <div ref={root} className="inline-block" style={maxHeight ? ({ "--overlay-max-height": `${maxHeight}px` } as CSSProperties) : undefined}>
+            <OverlayPriceCheck
+              item={shown.game === "poe1" ? appraisalToItem(shown.appraisal) : poe2AppraisalToItem(shown.appraisal)}
+              price={priced?.primary ?? null}
+              conversion={priced?.secondary ?? null}
+              priceNote={note}
+              stackTotal={stackTotal}
+              pinned={pinned}
+              onPinnedChange={setPinned}
+              onClose={() => void invoke("overlay_hide", { restoreGame: true })}
+              onOpenInWindow={() => void invoke("overlay_open_main")}
+              // Лига цен ядра — та же, что выбрана в шапке главного окна для этой игры.
+              onOpenTrade={tradeSpec && league ? () => void openSpecOnTrade(tradeSpec, league).catch(() => undefined) : undefined}
+              tradeOptions={identified.applicable && <IdentifiedControl value={identified.choice} onChange={identified.setChoice} />}
+              damage={shown.game === "poe1" && shown.appraisal.item.weapon && <WeaponDamageCompact appraisal={shown.appraisal} />}
+              dropAction={shown.game === "poe1" && <BossDropButton itemId={shown.appraisal.catalogItem?.id} block />}
+            />
+          </div>
         </PriceDisplay>
       </CurrencyIconsProvider>
     </DesignSystemProvider>
