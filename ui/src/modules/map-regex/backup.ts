@@ -74,6 +74,7 @@ export function parseBackup(text: string): BackupImport | string {
     return "Это не JSON. Вставьте содержимое atlas-regex-backup.json или копию наборов этой вкладки.";
   }
   if (isRecord(raw) && raw.format === EXPORT_FORMAT) return fromApp(raw);
+  if (isRecord(raw) && raw.format === "poe-manager.poe2-map-regex") return "Это наборы путевых камней PoE 2 — переключитесь на PoE 2 в шапке и импортируйте там.";
   if (isRecord(raw) && Array.isArray(raw.presets)) return fromSite(raw);
   return "Не похоже на наборы: нет списка presets.";
 }

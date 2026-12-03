@@ -407,14 +407,20 @@ const MIN_PART_LENGTH = 3;
 function thresholdOf(part: string): number | null {
   const at = part.lastIndexOf(".*(");
   if (at < 0 || !part.endsWith(")%")) return null;
-  const first = splitTop(part.slice(at + 3, -2))[0] ?? "";
+  return atLeastOf(part.slice(at + 2, -1));
+}
+
+/** `(7[5-9]|[8-9].|\d..)` → 75; `null` — не шаблон `numberPattern`. */
+export function atLeastOf(pattern: string): number | null {
+  if (!isWrapped(pattern)) return null;
+  const first = splitTop(pattern.slice(1, -1))[0] ?? "";
   if (!/^(\d|\[\d-\d\]|\.)+$/.test(first)) return null;
   const value = Number(first.replace(/\[(\d)-\d\]/g, "$1").replace(/\./g, "0"));
   return isThreshold(value) ? value : null;
 }
 
 /** `(…)` целиком в одних внешних скобках. */
-function isWrapped(s: string): boolean {
+export function isWrapped(s: string): boolean {
   if (!s.startsWith("(") || !s.endsWith(")")) return false;
   let depth = 0;
   for (let i = 0; i < s.length; i++) {
@@ -426,7 +432,7 @@ function isWrapped(s: string): boolean {
 }
 
 /** Разбить по `|` верхнего уровня (вне скобок, классов и экранирования). */
-function splitTop(s: string): string[] {
+export function splitTop(s: string): string[] {
   const parts: string[] = [];
   let depth = 0;
   let inClass = false;

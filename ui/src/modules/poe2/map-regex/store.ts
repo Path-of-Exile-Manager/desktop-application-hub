@@ -142,6 +142,46 @@ export async function createPreset(name: string, lang: GameLang, scope: Poe2MapS
   await insert(name, lang, scope);
 }
 
+/** Набор на экране области вне компонента (как `useActivePreset`). */
+export function activePresetOf(scope: Poe2MapScope): Poe2MapRegexPreset {
+  const activeId = usePoe2RegexView.getState().active[scope];
+  const s = usePoe2Presets.getState();
+  const own = s.presets?.filter((p) => p.scope === scope) ?? [];
+  return own.find((p) => p.id === activeId) ?? own[0] ?? s.drafts[scope];
+}
+
+/**
+ * Записать импортированные наборы в конец списка; `replace` — сначала удалить все наборы PoE2
+ * (камни и таблички). Активным в каждой области становится первый импортированный её набор.
+ * Возвращает, сколько записано.
+ */
+export async function importPresets(drafts: Omit<Poe2MapRegexPreset, "id" | "sortKey" | "createdAt">[], replace: boolean): Promise<number> {
+  if (!inTauri || !drafts.length) return 0;
+  const existing = usePoe2Presets.getState().presets ?? [];
+  if (replace) {
+    for (const p of existing) {
+      clearTimeout(pending.get(p.id));
+      pending.delete(p.id);
+      await deleteRecord(COLLECTION, p.id);
+    }
+  }
+  let last = replace ? null : (existing.at(-1)?.sortKey ?? null);
+  const saved: Poe2MapRegexPreset[] = [];
+  for (const draft of drafts) {
+    const sortKey = await sortKeyBetween(last, null);
+    const record = normalizePreset(await putRecord(COLLECTION, { ...draft, sortKey, createdAt: new Date().toISOString() }));
+    if (!record) continue;
+    saved.push(record);
+    last = sortKey;
+  }
+  usePoe2Presets.setState({ presets: [...(replace ? [] : existing), ...saved].sort(bySortKey) });
+  for (const scope of ["WAYSTONE", "TABLET"] as const) {
+    const first = saved.find((p) => p.scope === scope);
+    if (first) usePoe2RegexView.getState().setActive(scope, first.id);
+  }
+  return saved.length;
+}
+
 export async function deletePreset(preset: Poe2MapRegexPreset): Promise<void> {
   if (isDraft(preset.id)) return;
   clearTimeout(pending.get(preset.id));

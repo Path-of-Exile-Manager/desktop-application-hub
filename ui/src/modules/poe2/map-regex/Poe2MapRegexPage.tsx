@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Check, CloudDownload, Copy, LoaderCircle, Monitor, Pencil, Plus, RefreshCw, SearchX, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
-import { AffixBadge, Badge, Button, Card, CardHeader, Checkbox, EmptyState, IconButton, Input, Page, SearchInput, SegmentedControl, Select, cx, toast } from "@/design-system";
+import { Check, ClipboardCopy, ClipboardPaste, CloudDownload, Copy, Ellipsis, Import, LoaderCircle, Monitor, Pencil, Plus, RefreshCw, SearchX, Trash2, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { AffixBadge, Badge, Button, Card, CardHeader, Checkbox, EmptyState, IconButton, Input, Menu, Page, SearchInput, SegmentedControl, Select, cx, toast } from "@/design-system";
 import { checkDatasetNow, usePoe2Dataset } from "@/app/dataset";
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri } from "@/app/window";
@@ -27,7 +27,10 @@ import {
   type Poe2SearchIndex,
   type WantMode,
 } from "./model";
-import { createPreset, deletePreset, updatePreset, useActivePreset, usePoe2RegexView, usePresetsSync, useScopePresets } from "./store";
+import { exportPoe2Presets } from "./backup";
+import { ImportExpressionDialog, ImportPresetsDialog } from "./dialogs";
+import { applyParsed, type Poe2ParsedExpression } from "./parse";
+import { activePresetOf, createPreset, deletePreset, importPresets, updatePreset, useActivePreset, usePoe2Presets, usePoe2RegexView, usePresetsSync, useScopePresets } from "./store";
 
 // RegEx путевых камней и табличек PoE2 (shared/docs/poe2-research.md, P6): та же вкладка «RegEx
 // карт», в режиме PoE 2. Наборы — по области (камни или таблички), выражение — как у карт PoE1.
@@ -83,7 +86,7 @@ function usePoe2MapSearch(): SearchState {
   return state;
 }
 
-type Dialog = { kind: "new" } | { kind: "rename" } | { kind: "delete" } | null;
+type Dialog = { kind: "new" } | { kind: "rename" } | { kind: "delete" } | { kind: "import" } | { kind: "import-presets" } | null;
 
 export function Poe2MapRegexPage() {
   usePresetsSync();
@@ -95,7 +98,9 @@ export function Poe2MapRegexPage() {
   const preset = useActivePreset(scope);
   const [dialog, setDialog] = useState<Dialog>(null);
 
-  const index = useMemo(() => (search.status === "ready" ? indexFor(search.data, scope) : null), [search, scope]);
+  const indexes = useMemo(() => (search.status === "ready" ? { WAYSTONE: indexFor(search.data, "WAYSTONE"), TABLET: indexFor(search.data, "TABLET") } : null), [search]);
+  const index = indexes?.[scope] ?? null;
+  const allPresets = usePoe2Presets((s) => s.presets);
   const expression = useMemo(() => (index ? buildExpression(preset, index) : null), [preset, index]);
   const change = (fn: (p: Poe2MapRegexPreset) => Poe2MapRegexPreset) => updatePreset(preset, fn);
   const toggle = (choice: ModChoice) => (id: string) =>
@@ -116,6 +121,27 @@ export function Poe2MapRegexPage() {
       toast({ status: "danger", title: "Не удалось скопировать", description: String(e) });
     }
   };
+
+  // Распознанное — в набор той области, для которой строка (вкладка переключается).
+  const applyExpression = (parsed: Poe2ParsedExpression) => {
+    if (parsed.scope !== scope) setScope(parsed.scope);
+    updatePreset(activePresetOf(parsed.scope), (p) => applyParsed(p, parsed));
+    toast({ status: "success", title: "Выражение разобрано", description: `Узнано частей: ${parsed.recognized}${parsed.unmatched.length ? `, не узнано: ${parsed.unmatched.length}` : ""}.` });
+  };
+  const exportAll = async () => {
+    if (!allPresets?.length) return;
+    try {
+      await navigator.clipboard.writeText(exportPoe2Presets(allPresets));
+      toast({ status: "success", title: "Наборы скопированы", description: `${allPresets.length} шт. — вставьте в «Импорт наборов» на другом компьютере или сохраните в файл.` });
+    } catch (e) {
+      toast({ status: "danger", title: "Не удалось скопировать", description: String(e) });
+    }
+  };
+  const menu = [
+    { label: "Вставить выражение…", icon: ClipboardPaste, onSelect: () => setDialog({ kind: "import" }) },
+    { label: "Импорт наборов…", icon: Import, onSelect: () => setDialog({ kind: "import-presets" }) },
+    { label: "Экспорт наборов", icon: ClipboardCopy, disabled: !allPresets?.length, onSelect: () => void exportAll() },
+  ];
 
   const saved = presets.some((p) => p.id === preset.id);
   const presetOptions = (saved ? presets : [preset, ...presets]).map((p) => ({ value: p.id, label: p.name }));
@@ -139,6 +165,7 @@ export function Poe2MapRegexPage() {
             <IconButton icon={Plus} label="Новый набор" onClick={() => setDialog({ kind: "new" })} />
             <IconButton icon={Pencil} label="Переименовать" disabled={!saved} onClick={() => setDialog({ kind: "rename" })} />
             <IconButton icon={Trash2} label="Удалить набор" disabled={!saved} onClick={() => setDialog({ kind: "delete" })} />
+            <Menu align="start" items={menu} trigger={<IconButton icon={Ellipsis} label="Вставить выражение, импорт и экспорт наборов" />} />
           </div>
 
           <ExpressionCard text={expression.text} parts={expression.parts} issues={expression.issues} index={index} lang={preset.lang} onCopy={() => void copy()} />
@@ -180,6 +207,19 @@ export function Poe2MapRegexPage() {
             setDialog(null);
             change((p) => ({ ...p, name }));
           }}
+        />
+      )}
+      {dialog?.kind === "import" && indexes && <ImportExpressionDialog preset={preset} indexes={indexes} onApply={applyExpression} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "import-presets" && (
+        <ImportPresetsDialog
+          existing={allPresets?.length ?? 0}
+          onClose={() => setDialog(null)}
+          onImport={(backup, replace) =>
+            void importPresets(backup.presets, replace).then(
+              (n) => toast({ status: "success", title: `Импортировано наборов: ${n}` }),
+              (e: unknown) => toast({ status: "danger", title: "Наборы не импортированы", description: String(e) }),
+            )
+          }
         />
       )}
       {dialog?.kind === "delete" && (
