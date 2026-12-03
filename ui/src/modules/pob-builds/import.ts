@@ -1,6 +1,6 @@
 import { keyBetween, saveRecord } from "@/app/user-data";
 import type { PobBuild } from "@/generated/PobBuild";
-import { classLabel, decodeBuild, NAME_MAX, newBuildRecord, normalizeCode, type PobBuildGroup, type PobBuildRecord, type PobBuildSite } from "./model";
+import { buildsCollection, classLabel, decodeBuild, groupsCollection, NAME_MAX, newBuildRecord, normalizeCode, type PobBuildGroup, type PobBuildRecord, type PobBuildSite } from "./model";
 
 // Импорт библиотек со страниц-предшественниц (план shared/docs/pob-trader.md, P9):
 // - PoB Library — файл pob-library/data/library.json: { groups: [{id, name}], builds: [{ name, code,
@@ -26,6 +26,8 @@ const SITES: Record<string, { site: PobBuildSite; url: (id: string) => string }>
   pobbin: { site: "POBBIN", url: (id) => `https://pobb.in/${id}` },
   pastebin: { site: "PASTEBIN", url: (id) => `https://pastebin.com/${id}` },
   poeninja: { site: "POE_NINJA", url: (id) => `https://poe.ninja/poe1/pob/${id}` },
+  maxroll: { site: "MAXROLL", url: (id) => `https://maxroll.gg/poe2/pob/${id}` },
+  poe2db: { site: "POE2DB", url: (id) => `https://poe2db.tw/pob/${id}` },
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -86,7 +88,7 @@ export async function runImport(
   let lastGroupKey = existing.groups.map((g) => g.sortKey).sort().at(-1) ?? null;
   for (const name of plan.newGroups) {
     lastGroupKey = await keyBetween(lastGroupKey, null);
-    const saved = (await saveRecord("pobBuildGroups", { name, sortKey: lastGroupKey })) as PobBuildGroup;
+    const saved = (await saveRecord(groupsCollection(), { name, sortKey: lastGroupKey })) as PobBuildGroup;
     groupId.set(name.toLowerCase(), saved.id);
     result.groups++;
   }
@@ -117,7 +119,7 @@ export async function runImport(
       sortKey: lastKey,
     });
     try {
-      await saveRecord("pobBuilds", { ...record, source: entry.source, createdAt: entry.createdAt ?? record.createdAt });
+      await saveRecord(buildsCollection(), { ...record, source: entry.source, createdAt: entry.createdAt ?? record.createdAt });
       codes.add(entry.code);
       result.added++;
     } catch (e) {

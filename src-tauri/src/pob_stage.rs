@@ -16,6 +16,7 @@ use ts_rs::TS;
 use crate::appraise::{PriceMatch, appraise_item};
 use crate::dataset::model::{CatalogItem, ItemKind};
 use crate::dataset::{Catalog, DatasetService};
+use crate::game::Game;
 use crate::prices::{Price, PricesService};
 use crate::trade::item_search::gem_spec;
 use crate::trade::matcher::match_item;
@@ -91,10 +92,14 @@ pub struct PobStage {
 }
 
 /// Этап: набор предметов `item_set`, набор камней `skill_set`, дерево `tree_spec` (индексы в сборке).
+/// `game: poe2` — сборка PoB2, цены и trade2 PoE2 (`crate::poe2::pob`).
 #[tauri::command]
-pub async fn pob_stage(app: AppHandle, code: String, item_set: usize, skill_set: usize, tree_spec: usize) -> Result<PobStage, String> {
+pub async fn pob_stage(app: AppHandle, code: String, item_set: usize, skill_set: usize, tree_spec: usize, game: Option<Game>) -> Result<PobStage, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let build = pob_parser::parse_code(&code).map_err(|e| e.to_string())?;
+        if game == Some(Game::Poe2) {
+            return crate::poe2::pob::stage(&app, &code, item_set, skill_set, tree_spec);
+        }
+        let build = pob_parser::parse_code_for(&code, pob_parser::PobGame::Poe1).map_err(|e| e.to_string())?;
         let catalog = app.state::<DatasetService>().catalog().ok_or("справочник ещё не загружен")?;
         let prices = app.state::<PricesService>();
         let variants = |id: &str| prices.variants(id);
@@ -162,7 +167,7 @@ pub fn stage(
     PobStage { rows, league, total_chaos, unpriced }
 }
 
-fn section_of(slot: &str, item: &PobItem) -> PobSection {
+pub(crate) fn section_of(slot: &str, item: &PobItem) -> PobSection {
     if slot.contains("Abyssal Socket") || item.base.ends_with("Jewel") {
         PobSection::Jewels
     } else if slot.starts_with("Flask") {

@@ -1,29 +1,34 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { create } from "zustand";
-import { useDataset } from "@/app/dataset";
+import { useDataset, usePoe2Dataset } from "@/app/dataset";
 import { inTauri } from "@/app/window";
 import type { Ascendancy } from "@/generated/Ascendancy";
+import type { Game } from "@/generated/Game";
 
-// Портреты классов и восхождений — `ascendancies.json` набора данных (команда ядра
+// Портреты классов и восхождений — `ascendancies.json` набора данных игры (команда ядра
 // `catalog_ascendancies`). Нет файла (старый набор) или справочника — пустая карта, вкладка рисует монограммы.
 
-type PortraitsState = { datasetId: string | null; byId: Map<string, Ascendancy> };
+type PortraitsState = { key: string | null; byId: Map<string, Ascendancy> };
 
 const EMPTY = new Map<string, Ascendancy>();
 
-export const usePortraits = create<PortraitsState>(() => ({ datasetId: null, byId: EMPTY }));
+export const usePortraits = create<PortraitsState>(() => ({ key: null, byId: EMPTY }));
 
-/** Перечитать портреты, когда сменился набор данных. Ставится на странице вкладки. */
-export function usePortraitsSync() {
-  const datasetId = useDataset((s) => s.status?.datasetId ?? null);
+/** Перечитать портреты, когда сменились игра или её набор данных. Ставится на странице вкладки. */
+export function usePortraitsSync(game: Game) {
+  const poe1 = useDataset((s) => s.status?.datasetId ?? null);
+  const poe2 = usePoe2Dataset((s) => s.status?.datasetId ?? null);
+  const datasetId = game === "poe2" ? poe2 : poe1;
   useEffect(() => {
-    if (!inTauri || !datasetId || usePortraits.getState().datasetId === datasetId) return;
-    invoke<Ascendancy[]>("catalog_ascendancies").then(
-      (list) => usePortraits.setState({ datasetId, byId: new Map(list.map((a) => [a.id, a])) }),
+    const key = `${game}:${datasetId}`;
+    if (!inTauri || !datasetId || usePortraits.getState().key === key) return;
+    usePortraits.setState({ key, byId: EMPTY });
+    invoke<Ascendancy[]>("catalog_ascendancies", { game }).then(
+      (list) => usePortraits.setState({ key, byId: new Map(list.map((a) => [a.id, a])) }),
       () => undefined,
     );
-  }, [datasetId]);
+  }, [game, datasetId]);
 }
 
 /** Портрет билда: восхождения, а без него (или без его портрета) — класса. */

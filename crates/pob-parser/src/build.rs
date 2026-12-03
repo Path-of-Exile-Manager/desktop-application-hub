@@ -12,8 +12,8 @@ use roxmltree::{Document, Node, ParsingOptions};
 use crate::PobError;
 use crate::item_text::{leading_u32, parse_item_text};
 use crate::model::{
-    PobBuild, PobGem, PobGemGroup, PobItem, PobItemSet, PobSkillSet, PobSlot, PobTreeSocket,
-    PobTreeSpec,
+    PobBuild, PobGame, PobGem, PobGemGroup, PobItem, PobItemSet, PobSkillSet, PobSlot,
+    PobTreeSocket, PobTreeSpec,
 };
 
 fn attr<'a>(node: Node<'a, '_>, name: &str) -> Option<&'a str> {
@@ -47,7 +47,7 @@ fn child<'a, 'input>(node: Node<'a, 'input>, tag: &str) -> Option<Node<'a, 'inpu
     node.children().find(|child| child.has_tag_name(tag))
 }
 
-/// Разбирает XML сборки PoB для PoE1.
+/// Разбирает XML сборки PoB: PoE1 (`PathOfBuilding`) или PoE2 (`PathOfBuilding2`) — формат у них общий.
 pub fn parse_xml(xml: &str) -> Result<PobBuild, PobError> {
     let options = ParsingOptions {
         allow_dtd: true,
@@ -56,11 +56,11 @@ pub fn parse_xml(xml: &str) -> Result<PobBuild, PobError> {
     let doc = Document::parse_with_options(xml, options)
         .map_err(|e| PobError::InvalidXml(e.to_string()))?;
     let root = doc.root_element();
-    match root.tag_name().name() {
-        "PathOfBuilding" => {}
-        "PathOfBuilding2" => return Err(PobError::Poe2),
+    let game = match root.tag_name().name() {
+        "PathOfBuilding" => PobGame::Poe1,
+        "PathOfBuilding2" => PobGame::Poe2,
         _ => return Err(PobError::NotPathOfBuilding),
-    }
+    };
 
     let build = child(root, "Build");
     let (items, item_sets, active_item_set) = match child(root, "Items") {
@@ -71,6 +71,7 @@ pub fn parse_xml(xml: &str) -> Result<PobBuild, PobError> {
     let (tree_specs, active_tree_spec) = child(root, "Tree").map(tree).unwrap_or_default();
 
     Ok(PobBuild {
+        game,
         class_name: build
             .and_then(|b| text_attr(b, "className"))
             .unwrap_or_default(),

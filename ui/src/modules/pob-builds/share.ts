@@ -4,7 +4,7 @@ import { persist } from "zustand/middleware";
 import { toast } from "@/design-system";
 import { saveRecord } from "@/app/user-data";
 import type { PobLink } from "@/generated/PobLink";
-import { openSourcePage, SITE_LABEL, sourceOf, type PobBuildRecord } from "./model";
+import { buildsCollection, openSourcePage, pobGame, SITE_LABEL, sourceOf, type PobBuildRecord } from "./model";
 
 // pobb.in и программа Path of Building (план shared/docs/pob-trader.md, L2, решение 3.12).
 // Билд со ссылкой (импортирован или уже выгружен) открывается по ней; без ссылки — код выгружается
@@ -15,8 +15,8 @@ export const useSharePrefs = create<{ skipConfirm: boolean; setSkipConfirm: (v: 
   persist((set) => ({ skipConfirm: false, setSkipConfirm: (skipConfirm) => set({ skipConfirm }) }), { name: "poe-manager.pob-builds-share" }),
 );
 
-const shareCode = (code: string) => invoke<PobLink>("pob_share", { code });
-const openInPob = (url: string) => invoke<void>("pob_open_in_pob", { url });
+const shareCode = (code: string) => invoke<PobLink>("pob_share", { code, game: pobGame() });
+const openInPob = (url: string) => invoke<void>("pob_open_in_pob", { url, game: pobGame() });
 
 /** Что сделать со ссылкой, когда она есть. */
 export type ShareAction = "page" | "pob";
@@ -29,7 +29,7 @@ async function linkOf(build: PobBuildRecord, confirm: ConfirmPublish): Promise<s
   if (build.source) return build.source.url;
   if (!useSharePrefs.getState().skipConfirm && !(await confirm(build))) return null;
   const link = await shareCode(build.code);
-  await saveRecord("pobBuilds", { ...build, source: sourceOf(link) });
+  await saveRecord(buildsCollection(), { ...build, source: sourceOf(link) });
   toast({ status: "success", title: "Билд выгружен на pobb.in", description: link.url });
   return link.url;
 }
@@ -41,7 +41,8 @@ export async function runShare(build: PobBuildRecord, action: ShareAction, confi
     if (action === "page") await openSourcePage(url);
     else {
       await openInPob(url);
-      toast({ status: "info", title: "Открываем в Path of Building", description: "Если программа не открылась — «Скопировать код» и Import from clipboard в PoB." });
+      const pob = pobGame() === "poe2" ? "Path of Building 2" : "Path of Building";
+      toast({ status: "info", title: `Открываем в ${pob}`, description: "Если программа не открылась — «Скопировать код» и Import from clipboard в PoB." });
     }
   } catch (e) {
     toast({ status: "warning", title: action === "page" ? "Страница не открыта" : "Не открыто в PoB", description: String(e) });

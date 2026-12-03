@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { AppWindow, ArrowLeft, Copy, ExternalLink } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { Banner, Button, Card, cx, MarketPrice, Page, Select, Skeleton, Tabs } from "@/design-system";
-import { useDataset } from "@/app/dataset";
-import { formatAge, usePrices } from "@/app/prices";
+import { useCurrentGame, type Game } from "@/app/current-game";
+import { useDataset, usePoe2Dataset } from "@/app/dataset";
+import { formatAge, useGamePrices } from "@/app/prices";
 import { saveRecord } from "@/app/user-data";
 import type { PobBuild } from "@/generated/PobBuild";
 import type { PobSection } from "@/generated/PobSection";
@@ -12,7 +13,7 @@ import type { PobStageRow } from "@/generated/PobStageRow";
 import type { BuildPrice } from "@/generated/BuildPrice";
 import type { RowPrice } from "@/generated/RowPrice";
 import { copyCode, fail } from "./dialogs";
-import { buildSubtitle, decodeBuild, nameWithGroup, type PobBuildRecord } from "./model";
+import { buildSubtitle, decodeBuild, nameWithGroup, POB_COLLECTIONS, type PobBuildRecord } from "./model";
 import { Portrait } from "./parts";
 import { pageLabel, type ShareAction } from "./share";
 import { ItemCard } from "./ItemCard";
@@ -33,7 +34,7 @@ const SECTIONS: { id: PobSection; label: string }[] = [
   { id: "gems", label: "Камни" },
 ];
 
-const stageOf = (code: string, itemSet: number, skillSet: number, treeSpec: number) => invoke<PobStage>("pob_stage", { code, itemSet, skillSet, treeSpec });
+const stageOf = (code: string, itemSet: number, skillSet: number, treeSpec: number, game: Game) => invoke<PobStage>("pob_stage", { code, itemSet, skillSet, treeSpec, game });
 
 const title = (t: string | null, i: number) => t?.trim() || `№ ${i + 1}`;
 const sameTitle = (a: string | null, b: string | null) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase();
@@ -54,8 +55,12 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
   const [computed, setComputed] = useState<{ stage: PobStage; skill: number } | null>(null);
   const stage = computed?.stage ?? null;
   const [section, setSection] = useState<PobSection>("equipment");
-  const prices = usePrices((s) => s.status);
-  const datasetId = useDataset((s) => s.status?.datasetId ?? null);
+  const game = useCurrentGame();
+  const prices = useGamePrices(game, (s) => s);
+  const poe1Dataset = useDataset((s) => s.status?.datasetId ?? null);
+  const poe2Dataset = usePoe2Dataset((s) => s.status?.datasetId ?? null);
+  const datasetId = game === "poe2" ? poe2Dataset : poe1Dataset;
+  const builds = POB_COLLECTIONS[game].builds;
 
   useEffect(() => {
     let alive = true;
@@ -77,14 +82,14 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
   useEffect(() => {
     if (!choice) return;
     let alive = true;
-    stageOf(record.code, choice.item, choice.skill, choice.tree).then(
+    stageOf(record.code, choice.item, choice.skill, choice.tree, game).then(
       (s) => alive && setComputed({ stage: s, skill: choice.skill }),
       (e) => alive && setError(String(e)),
     );
     return () => {
       alive = false;
     };
-  }, [record.code, choice, pricesVersion]);
+  }, [record.code, choice, pricesVersion, game]);
 
   const manual = record.manualPrices;
   const overrides = record.filterOverrides as Record<string, SpecOverride>;
@@ -94,13 +99,13 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
     const next = { ...overrides };
     if (value) next[key] = value;
     else delete next[key];
-    return saveRecord("pobBuilds", { ...record, filterOverrides: next }).then(() => undefined);
+    return saveRecord(builds, { ...record, filterOverrides: next }).then(() => undefined);
   };
   const setManual = (key: string, value: number | null) => {
     const next = { ...manual };
     if (value === null) delete next[key];
     else next[key] = value;
-    return saveRecord("pobBuilds", { ...record, manualPrices: next }).then(() => undefined, fail("Цена не сохранена"));
+    return saveRecord(builds, { ...record, manualPrices: next }).then(() => undefined, fail("Цена не сохранена"));
   };
 
   // Цены отслеживаемого билда (сервер): редкие вещи — с сайта торговли, по ключу строки этапа.
@@ -173,7 +178,8 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
               <StageSelect label="Дерево" value={choice.tree} options={build.treeSpecs.map((s, i) => title(s.title, i))} onChange={(v) => setChoice({ ...choice, tree: Number(v) })} />
             </div>
           </Card>
-          <TrackingBar record={record} build={build} stage={choice.item} onPrice={setTracked} />
+          {/* Отслеживание цены сервером — пока только PoE1 (PoE2 — с пулом поисков trade2). */}
+          {game === "poe1" && <TrackingBar record={record} build={build} stage={choice.item} onPrice={setTracked} />}
           {mismatch.length > 0 && (
             <Banner status="warning" title={`${mismatch.join(" и ").replace(/^./, (c) => c.toUpperCase())} — не по названию этапа`} className="shrink-0">
               Названия наборов в PoB не совпали с этапом — проверьте выбор.

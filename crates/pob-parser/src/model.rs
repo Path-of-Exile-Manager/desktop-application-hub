@@ -4,11 +4,24 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+/// Для какой игры сборка: корень XML `PathOfBuilding` (PoE1) или `PathOfBuilding2` (PoE2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PobGame {
+    #[default]
+    Poe1,
+    Poe2,
+}
+
 /// Сборка из кода экспорта PoB.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct PobBuild {
+    /// Path of Building для PoE1 или PoE2.
+    #[serde(default)]
+    pub game: PobGame,
     /// Класс: `Witch`.
     pub class_name: String,
     /// Восхождение: `Elementalist`; нет, если не выбрано (PoB пишет `None`).
@@ -117,6 +130,12 @@ pub struct PobMod {
     pub roll: Option<f64>,
     /// Строка выбранного варианта уникального (`{variant:N}`) — то, что отличает этот вариант от других.
     pub variant: bool,
+    /// PoE2: свойство вставленной руны, ядра или идола (`{rune}`).
+    #[serde(default)]
+    pub rune: bool,
+    /// PoE2: осквернённое свойство (`{desecrated}`).
+    #[serde(default)]
+    pub desecrated: bool,
 }
 
 /// Аффикс из крафтера PoB (`Prefix: {range:0.5}IncreasedLife7`): id мода игры и положение ролла.
@@ -181,6 +200,12 @@ pub struct PobItem {
     pub evasion: Option<u32>,
     pub energy_shield: Option<u32>,
     pub ward: Option<u32>,
+    /// PoE2: вставленные руны, ядра, идолы (`Rune: Greater Desert Rune`), по гнёздам.
+    #[serde(default)]
+    pub runes: Vec<String>,
+    /// PoE2: `Spirit: 100`.
+    #[serde(default)]
+    pub spirit: Option<u32>,
     /// Радиус самоцвета: `Medium`, `Variable`.
     pub radius: Option<String>,
     /// `Limited to: 1`.

@@ -1,5 +1,6 @@
 //! Сборки Path of Building (вкладка «Билды»): разбор кода экспорта крейтом `pob-parser` и загрузка
-//! кода по ссылке pobb.in / Pastebin / poe.ninja.
+//! кода по ссылке pobb.in / Pastebin / poe.ninja / maxroll / poe2db. Сборка другой игры, чем
+//! выбрана в шапке, не принимается (shared/docs/poe2-research.md, P7).
 //!
 //! Ссылки загружает само приложение, не api-hub (решение 3.11 в shared/docs/pob-trader.md): это
 //! разовые запросы пользователя, а через один сервер все шли бы с одного IP, который Pastebin и
@@ -8,9 +9,11 @@
 
 use std::time::Duration;
 
-use pob_parser::{PobBuild, PobLink, PobSite};
+use pob_parser::{PobBuild, PobGame, PobLink, PobSite};
 use serde::Serialize;
 use ts_rs::TS;
+
+use crate::game::Game;
 
 const FETCH_TIMEOUT: Duration = Duration::from_secs(15);
 const FETCH_LIMIT: u64 = 2 * 1024 * 1024;
@@ -25,19 +28,27 @@ pub struct PobFetched {
     pub build: PobBuild,
 }
 
-/// Код экспорта PoB → сборка. Ошибка — словами для пользователя: «это не код…», «сборка для PoE2».
-/// В отдельном потоке: гайд с десятком этапов — это сотни КБ XML.
+/// Игра сборки по игре приложения; без указания — PoE1, как до PoE2.
+pub fn pob_game(game: Option<Game>) -> PobGame {
+    match game.unwrap_or_default() {
+        Game::Poe1 => PobGame::Poe1,
+        Game::Poe2 => PobGame::Poe2,
+    }
+}
+
+/// Код экспорта PoB → сборка игры `game`. Ошибка — словами для пользователя: «это не код…», «это
+/// билд PoE 2 — переключитесь…». В отдельном потоке: гайд с десятком этапов — это сотни КБ XML.
 #[tauri::command]
-pub async fn pob_decode(code: String) -> Result<PobBuild, String> {
-    tauri::async_runtime::spawn_blocking(move || pob_parser::parse_code(&code).map_err(|e| e.to_string()))
+pub async fn pob_decode(code: String, game: Option<Game>) -> Result<PobBuild, String> {
+    tauri::async_runtime::spawn_blocking(move || pob_parser::parse_code_for(&code, pob_game(game)).map_err(|e| e.to_string()))
         .await
         .map_err(|e| e.to_string())?
 }
 
-/// Ссылка pobb.in / Pastebin / poe.ninja → код и сборка.
+/// Ссылка pobb.in / Pastebin / poe.ninja / maxroll / poe2db → код и сборка игры `game`.
 #[tauri::command]
-pub async fn pob_fetch(url: String) -> Result<PobFetched, String> {
-    tauri::async_runtime::spawn_blocking(move || fetch(&url)).await.map_err(|e| e.to_string())?
+pub async fn pob_fetch(url: String, game: Option<Game>) -> Result<PobFetched, String> {
+    tauri::async_runtime::spawn_blocking(move || fetch(&url, pob_game(game))).await.map_err(|e| e.to_string())?
 }
 
 /// Открыть страницу сборки на её сайте в браузере. Только адреса из белого списка (`parse_link`):
@@ -53,17 +64,22 @@ pub fn pob_open_page(app: tauri::AppHandle, url: String) -> Result<(), String> {
 /// подтверждение публикации) → ссылка на сборку. Как это делает сам PoB: `POST https://pobb.in/pob/`,
 /// тело — код, ответ — id сборки. User-Agent — свой, не PoB.
 #[tauri::command]
-pub async fn pob_share(code: String) -> Result<PobLink, String> {
-    tauri::async_runtime::spawn_blocking(move || share(&code)).await.map_err(|e| e.to_string())?
+pub async fn pob_share(code: String, game: Option<Game>) -> Result<PobLink, String> {
+    tauri::async_runtime::spawn_blocking(move || share(&code, pob_game(game))).await.map_err(|e| e.to_string())?
 }
 
-/// Открыть сборку в программе Path of Building: `pob://<сайт>/<id>` (обработчик протокола ставит
-/// установщик PoB Community; PoB сам скачивает код по ссылке). Адрес — только из белого списка.
+/// Открыть сборку в программе Path of Building: `pob://<сайт>/<id>`, PoB2 — `pob2://` (обработчик
+/// протокола ставит установщик PoB Community; PoB сам скачивает код по ссылке). Адрес — только из
+/// белого списка.
 #[tauri::command]
-pub fn pob_open_in_pob(app: tauri::AppHandle, url: String) -> Result<(), String> {
+pub fn pob_open_in_pob(app: tauri::AppHandle, url: String, game: Option<Game>) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
     let link = pob_parser::parse_link(&url).map_err(|e| e.to_string())?;
-    let uri = format!("pob://{}/{}", link.site.protocol_id(), link.id_on_site);
+    let scheme = match pob_game(game) {
+        PobGame::Poe1 => "pob",
+        PobGame::Poe2 => "pob2",
+    };
+    let uri = format!("{scheme}://{}/{}", link.site.protocol_id(), link.id_on_site);
     app.opener()
         .open_url(&uri, None::<&str>)
         .map_err(|_| "Path of Building не открылся — проверьте, что он установлен (PoB Community), или скопируйте код".to_string())
@@ -80,10 +96,10 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn share(code: &str) -> Result<PobLink, String> {
+fn share(code: &str, game: PobGame) -> Result<PobLink, String> {
     let code: String = code.split_whitespace().collect();
-    // Не выгружать на чужой сайт то, что даже не сборка PoE1.
-    pob_parser::parse_code(&code).map_err(|e| e.to_string())?;
+    // Не выгружать на чужой сайт то, что даже не сборка этой игры.
+    pob_parser::parse_code_for(&code, game).map_err(|e| e.to_string())?;
     let site = PobSite::Pobbin.label();
     let mut response = agent()
         .post("https://pobb.in/pob/")
@@ -113,7 +129,7 @@ fn share(code: &str) -> Result<PobLink, String> {
     pob_parser::parse_link(&format!("https://pobb.in/{id}")).map_err(|_| format!("{site} ответил непонятно — ссылка не получена"))
 }
 
-fn fetch(input: &str) -> Result<PobFetched, String> {
+fn fetch(input: &str, game: PobGame) -> Result<PobFetched, String> {
     let link = pob_parser::parse_link(input).map_err(|e| e.to_string())?;
     let site = link.site.label();
     let mut response = agent().get(&link.raw_url).call().map_err(|e| transport_error(site, link.site, &e))?;
@@ -127,7 +143,10 @@ fn fetch(input: &str) -> Result<PobFetched, String> {
     }
     let body = response.body_mut().with_config().limit(FETCH_LIMIT).read_to_vec().map_err(|e| transport_error(site, link.site, &e))?;
     let code: String = String::from_utf8_lossy(&body).split_whitespace().collect();
-    let build = pob_parser::parse_code(&code).map_err(|e| format!("по ссылке {site} не код сборки: {e}"))?;
+    let build = pob_parser::parse_code_for(&code, game).map_err(|e| match e {
+        pob_parser::PobError::WrongGame(_) => e.to_string(),
+        e => format!("по ссылке {site} не код сборки: {e}"),
+    })?;
     Ok(PobFetched { code, link, build })
 }
 

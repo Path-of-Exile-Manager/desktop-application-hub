@@ -13,7 +13,10 @@ mod catalog;
 pub mod model;
 mod store;
 
-pub use catalog::{has_file, parse_item_mods, parse_trade_stats, ItemModsIndex, TradeStatsIndex, ITEM_MODS_FILE as ITEM_MODS, TRADE_STATS_FILE as TRADE_STATS};
+pub use catalog::{
+    has_file, parse_ascendancies, parse_item_mods, parse_trade_stats, ItemModsIndex, TradeStatsIndex, ASCENDANCIES_FILE, ITEM_MODS_FILE as ITEM_MODS,
+    TRADE_STATS_FILE as TRADE_STATS,
+};
 pub use store::DatasetStore;
 
 use std::path::Path;
@@ -29,8 +32,7 @@ use ts_rs::TS;
 use crate::api::{Api, ApiCode, Call, Reply};
 pub use catalog::{normalize, Catalog};
 use catalog::{
-    parse_ascendancies, parse_bosses, parse_crafting, parse_map_search, ASCENDANCIES_FILE, BOSSES_FILE, CRAFTING_FILE, ITEM_MODS_FILE, MAP_SEARCH_FILE,
-    TRADE_STATS_FILE,
+    parse_bosses, parse_crafting, parse_map_search, BOSSES_FILE, CRAFTING_FILE, ITEM_MODS_FILE, MAP_SEARCH_FILE, TRADE_STATS_FILE,
 };
 use model::{Ascendancy, Bootstrap, CatalogItem, ItemClass, Manifest, ManifestCounts, ManifestIcons, MapSearch, SCHEMA_VERSION};
 pub use store::sha256_hex;
@@ -334,7 +336,11 @@ pub fn catalog_bosses(service: State<DatasetService>) -> Result<Option<BossesInf
 
 /// Портреты классов и восхождений для вкладки «Билды». Пусто — справочника ещё нет, в наборе нет
 /// `ascendancies.json` или он не прочитан: тогда вкладка рисует монограммы.
+/// `game: poe2` — портреты набора PoE2.
 #[tauri::command]
-pub fn catalog_ascendancies(service: State<DatasetService>) -> Vec<Ascendancy> {
+pub fn catalog_ascendancies(service: State<DatasetService>, poe2: State<crate::poe2::dataset::Poe2DatasetService>, game: Option<Game>) -> Vec<Ascendancy> {
+    if game == Some(Game::Poe2) {
+        return poe2.catalog().and_then(|c| c.ascendancies.as_ref().and_then(|a| a.as_ref().ok().cloned())).unwrap_or_default();
+    }
     service.catalog().and_then(|c| c.ascendancies.as_ref().and_then(|a| a.as_ref().ok().cloned())).unwrap_or_default()
 }

@@ -17,7 +17,8 @@ use super::map_search;
 use crate::api::Api;
 use crate::dataset::model::{ItemClass, Manifest};
 use crate::dataset::{
-    download, file_of, has_file, parse_item_mods, parse_trade_stats, DatasetSource, DatasetState, DatasetStatus, DatasetStore, ITEM_MODS, TRADE_STATS,
+    download, file_of, has_file, parse_ascendancies, parse_item_mods, parse_trade_stats, DatasetSource, DatasetState, DatasetStatus, DatasetStore, ASCENDANCIES_FILE,
+    ITEM_MODS, TRADE_STATS,
 };
 use crate::game::Game;
 
@@ -147,7 +148,8 @@ fn build(manifest: Manifest, file: impl Fn(&str) -> Result<Vec<u8>, String>) -> 
     let trade_stats = has_file(&manifest, TRADE_STATS).then(|| file(TRADE_STATS).and_then(|b| parse_trade_stats(&b)));
     let item_mods = has_file(&manifest, ITEM_MODS).then(|| file(ITEM_MODS).and_then(|b| parse_item_mods(&b)));
     let map_search = has_file(&manifest, map_search::FILE).then(|| file(map_search::FILE).and_then(|b| map_search::parse(&b)));
-    Ok(Poe2Catalog::new(manifest, items, classes, trade_stats, item_mods, map_search))
+    let ascendancies = has_file(&manifest, ASCENDANCIES_FILE).then(|| file(ASCENDANCIES_FILE).and_then(|b| parse_ascendancies(&b)));
+    Ok(Poe2Catalog::new(manifest, items, classes, trade_stats, item_mods, map_search, ascendancies))
 }
 
 fn publish(app: &AppHandle, service: &Poe2DatasetService) {

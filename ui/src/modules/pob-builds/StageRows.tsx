@@ -3,6 +3,8 @@ import { ExternalLink, Info, Pencil, RotateCcw } from "lucide-react";
 import { Badge, Button, cx, EmptyState, IconButton, Input, ItemIcon, MarketPrice, Popover, RARITY_TEXT, Tooltip, type Rarity } from "@/design-system";
 import { iconUrl } from "@/app/dataset";
 import { openTrade } from "@/app/user-data";
+import { useCurrentGame } from "@/app/current-game";
+import { baseCurrencyOf } from "@/app/prices";
 import type { PobStageRow } from "@/generated/PobStageRow";
 import type { RowPrice } from "@/generated/RowPrice";
 import { applyOverride, modCounts, specError, tradeQuery, type SpecOverride } from "@/components/trade/spec";
@@ -248,6 +250,8 @@ function ManualPrice({ value, auto, onSave }: { value: number | null; auto: numb
   const parsed = Number(text.replace(",", "."));
   const valid = text.trim() !== "" && Number.isFinite(parsed) && parsed >= 0 && parsed <= 1e9;
   const save = () => valid && onSave(parsed).then(() => setOpen(false));
+  // Своя цена — в базовой валюте игры: chaos в PoE1, exalted в PoE2.
+  const currency = baseCurrencyOf(useCurrentGame());
   return (
     <Popover
       open={open}
@@ -259,8 +263,8 @@ function ManualPrice({ value, auto, onSave }: { value: number | null; auto: numb
       trigger={<IconButton icon={Pencil} label={value !== null ? "Изменить свою цену" : "Своя цена"} active={value !== null} />}
     >
       <div className="flex flex-col gap-3">
-        <p className="text-label text-text-secondary">Своя цена, chaos — сохраняется в билде и идёт в сумму этапа.</p>
-        <Input type="number" min={0} autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} aria-label="Своя цена в chaos" />
+        <p className="text-label text-text-secondary">Своя цена, {currency} — сохраняется в билде и идёт в сумму этапа.</p>
+        <Input type="number" min={0} autoFocus value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && save()} aria-label={`Своя цена в ${currency}`} />
         <div className="flex justify-end gap-2">
           {value !== null && (
             <Button variant="ghost" icon={RotateCcw} onClick={() => onSave(null).then(() => setOpen(false))}>

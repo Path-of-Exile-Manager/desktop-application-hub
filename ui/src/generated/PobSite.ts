@@ -3,4 +3,4 @@
 /**
  * Сайт сборки. Значения — те же, что `PobBuildSite` на сервере (`source.site` записи билда).
  */
-export type PobSite = "POBBIN" | "PASTEBIN" | "POE_NINJA";
+export type PobSite = "POBBIN" | "PASTEBIN" | "POE_NINJA" | "MAXROLL" | "POE2DB";

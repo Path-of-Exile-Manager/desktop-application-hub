@@ -15,10 +15,11 @@ use crate::account::parse_iso_ms;
 /// Группы билдов — раньше билдов (как папки раньше закладок).
 /// `poe2Watchlist` — watchlist Path of Exile 2: те же записи по справочнику PoE2.
 /// `poe2Folders`… — поиски trade2 Path of Exile 2: записи PoE1, лига без реалма `poe2/`.
-/// `poe2MapRegexPresets` — наборы RegEx путевых камней и табличек.
-pub const COLLECTIONS: [&str; 17] = [
+/// `poe2MapRegexPresets` — наборы RegEx путевых камней и табличек; `poe2PobBuildGroups`,
+/// `poe2PobBuilds` — библиотека билдов PoB2 (записи PoE1).
+pub const COLLECTIONS: [&str; 19] = [
     "folders", "bookmarks", "history", "pins", "watchlist", "settings", "mapRegexPresets", "pobBuildGroups", "pobBuilds", "farmProfiles", "bossKills",
-    "poe2Watchlist", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins", "poe2MapRegexPresets",
+    "poe2Watchlist", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins", "poe2MapRegexPresets", "poe2PobBuildGroups", "poe2PobBuilds",
 ];
 
 const MAX_JSON_BYTES: usize = 64 * 1024;
@@ -279,6 +280,9 @@ enum PobBuildSite {
     Pobbin,
     Pastebin,
     PoeNinja,
+    /// Только сборки PoE2.
+    Maxroll,
+    Poe2db,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -668,12 +672,12 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
             check_poe2_map_regex_preset(&r)?;
             serde_json::to_value(r)
         }
-        "pobBuilds" => {
+        "pobBuilds" | "poe2PobBuilds" => {
             let r: PobBuild = parse(value)?;
             check_pob_build(&r)?;
             serde_json::to_value(r)
         }
-        "pobBuildGroups" => {
+        "pobBuildGroups" | "poe2PobBuildGroups" => {
             let r: PobBuildGroup = parse(value)?;
             record_id("id", &r.id)?;
             text("name", &r.name, 100)?;

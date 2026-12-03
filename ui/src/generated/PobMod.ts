@@ -41,4 +41,12 @@ roll: number | null,
 /**
  * Строка выбранного варианта уникального (`{variant:N}`) — то, что отличает этот вариант от других.
  */
-variant: boolean, };
+variant: boolean, 
+/**
+ * PoE2: свойство вставленной руны, ядра или идола (`{rune}`).
+ */
+rune: boolean, 
+/**
+ * PoE2: осквернённое свойство (`{desecrated}`).
+ */
+desecrated: boolean, };

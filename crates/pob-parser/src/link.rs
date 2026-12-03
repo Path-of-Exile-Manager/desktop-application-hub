@@ -13,6 +13,10 @@ pub enum PobSite {
     Pobbin,
     Pastebin,
     PoeNinja,
+    /// Только PoE2: `maxroll.gg/poe2/pob/<id>`.
+    Maxroll,
+    /// Только PoE2: `poe2db.tw/pob/<id>`.
+    Poe2db,
 }
 
 impl PobSite {
@@ -21,15 +25,20 @@ impl PobSite {
             Self::Pobbin => "pobb.in",
             Self::Pastebin => "Pastebin",
             Self::PoeNinja => "poe.ninja",
+            Self::Maxroll => "Maxroll",
+            Self::Poe2db => "poe2db.tw",
         }
     }
 
-    /// Id сайта в протоколе `pob://<id>/<сборка>`, который открывает сборку в Path of Building.
+    /// Id сайта в протоколе `pob://<id>/<сборка>` (PoB2 — `pob2://`), который открывает сборку в
+    /// Path of Building.
     pub fn protocol_id(self) -> &'static str {
         match self {
             Self::Pobbin => "pobbin",
             Self::Pastebin => "pastebin",
             Self::PoeNinja => "poeninja",
+            Self::Maxroll => "maxroll",
+            Self::Poe2db => "poe2db",
         }
     }
 }
@@ -63,9 +72,9 @@ impl std::fmt::Display for LinkError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::NotHttps => f.write_str("ссылка должна начинаться с https://"),
-            Self::UnknownSite => {
-                f.write_str("поддерживаются ссылки pobb.in, Pastebin и poe.ninja/pob")
-            }
+            Self::UnknownSite => f.write_str(
+                "поддерживаются ссылки pobb.in, Pastebin, poe.ninja/pob, maxroll.gg/poe2/pob и poe2db.tw/pob",
+            ),
             Self::NotABuild(site) => write!(f, "это ссылка {}, но не на сборку", site.label()),
         }
     }
@@ -77,7 +86,7 @@ impl std::error::Error for LinkError {}
 pub fn looks_like_link(input: &str) -> bool {
     let s = input.trim().to_ascii_lowercase();
     s.contains("://")
-        || ["pobb.in/", "pastebin.com/", "poe.ninja/", "www."]
+        || ["pobb.in/", "pastebin.com/", "poe.ninja/", "maxroll.gg/", "poe2db.tw/", "www."]
             .iter()
             .any(|p| s.starts_with(p))
 }
@@ -142,18 +151,50 @@ pub fn parse_link(input: &str) -> Result<PobLink, LinkError> {
         }
         "poe.ninja" => {
             let site = PobSite::PoeNinja;
-            let id = match parts.as_slice() {
+            // `/poe2/pob/<id>` — сборка PoE2, у неё свои адреса
+            let (game, id) = match parts.as_slice() {
                 ["pob", id]
                 | ["poe1", "pob", id]
                 | ["pob", "raw", id]
-                | ["poe1", "pob", "raw", id] => site_id(id, false),
+                | ["poe1", "pob", "raw", id] => ("poe1", site_id(id, false)),
+                ["poe2", "pob", id] | ["poe2", "pob", "raw", id] => ("poe2", site_id(id, false)),
+                _ => ("poe1", None),
+            };
+            let id = id.ok_or(LinkError::NotABuild(site))?;
+            Ok(PobLink {
+                site,
+                url: format!("https://poe.ninja/{game}/pob/{id}"),
+                raw_url: format!("https://poe.ninja/{game}/pob/raw/{id}"),
+                id_on_site: id,
+            })
+        }
+        "maxroll.gg" => {
+            let site = PobSite::Maxroll;
+            let id = match parts.as_slice() {
+                ["poe2", "pob", id] | ["poe2", "api", "pob", id] => site_id(id, true),
                 _ => None,
             }
             .ok_or(LinkError::NotABuild(site))?;
             Ok(PobLink {
                 site,
-                url: format!("https://poe.ninja/poe1/pob/{id}"),
-                raw_url: format!("https://poe.ninja/poe1/pob/raw/{id}"),
+                url: format!("https://maxroll.gg/poe2/pob/{id}"),
+                raw_url: format!("https://maxroll.gg/poe2/api/pob/{id}"),
+                id_on_site: id,
+            })
+        }
+        "poe2db.tw" => {
+            let site = PobSite::Poe2db;
+            let id = match parts.as_slice() {
+                ["pob", id] | ["pob", id, "raw"] => site_id(id, true),
+                // языковой префикс: `poe2db.tw/us/pob/<id>`
+                [lang, "pob", id] | [lang, "pob", id, "raw"] if lang.len() == 2 => site_id(id, true),
+                _ => None,
+            }
+            .ok_or(LinkError::NotABuild(site))?;
+            Ok(PobLink {
+                site,
+                url: format!("https://poe2db.tw/pob/{id}"),
+                raw_url: format!("https://poe2db.tw/pob/{id}/raw"),
                 id_on_site: id,
             })
         }

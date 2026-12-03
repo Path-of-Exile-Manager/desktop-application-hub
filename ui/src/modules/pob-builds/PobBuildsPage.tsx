@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } fro
 import { AppWindow, Copy, Ellipsis, ExternalLink, FolderInput, FolderMinus, Import, Inbox, Layers, Library, Pencil, Plus, Swords, Trash2 } from "lucide-react";
 import { Button, Card, CardHeader, cx, EmptyState, IconButton, Menu, Page, SearchInput, type MenuEntry } from "@/design-system";
 import { useAccount } from "@/app/account";
+import { GAME_LABEL, useCurrentGame, type Game } from "@/app/current-game";
 import { bySortKey, keyBetween, removeRecord, saveRecord, useRecords } from "@/app/user-data";
 import { AddBuildDialog, BuildSummaryDialog, ConfirmDialog, copyCode, fail, ImportDialog, NameDialog, PublishDialog, type AddForm } from "./dialogs";
 import {
@@ -14,6 +15,7 @@ import {
   NAME_MAX,
   nameWithGroup,
   newBuildRecord,
+  POB_COLLECTIONS,
   type GroupFilter,
   type PobBuildGroup,
   type PobBuildRecord,
@@ -47,10 +49,17 @@ type Dialogs =
 const NO_BUILDS: PobBuildRecord[] = [];
 const NO_GROUPS: PobBuildGroup[] = [];
 
+/** У каждой игры своя библиотека: при смене игры в шапке страница собирается заново. */
 export function PobBuildsPage() {
-  usePortraitsSync();
-  const builds = useRecords<PobBuildRecord>("pobBuilds");
-  const groupRecords = useRecords<PobBuildGroup>("pobBuildGroups");
+  const game = useCurrentGame();
+  return <BuildLibrary key={game} game={game} />;
+}
+
+function BuildLibrary({ game }: { game: Game }) {
+  usePortraitsSync(game);
+  const col = POB_COLLECTIONS[game];
+  const builds = useRecords<PobBuildRecord>(col.builds);
+  const groupRecords = useRecords<PobBuildGroup>(col.groups);
   const signedIn = useAccount((a) => a.status?.state === "signedIn");
   const [filter, setFilter] = useState<GroupFilter>({ kind: "all" });
   const [query, setQuery] = useState("");
@@ -92,11 +101,11 @@ export function PobBuildsPage() {
   const countOf = (f: GroupFilter) => all.filter((b) => inGroup(b, f, groupIds)).length;
 
   const moveTo = (build: PobBuildRecord, groupId: string | null) =>
-    build.groupId === groupId ? Promise.resolve() : saveRecord("pobBuilds", { ...build, groupId }).then(() => undefined, fail("Не перенесено"));
+    build.groupId === groupId ? Promise.resolve() : saveRecord(col.builds, { ...build, groupId }).then(() => undefined, fail("Не перенесено"));
 
   const addBuild = async (input: Omit<Parameters<typeof newBuildRecord>[0], "sortKey">) => {
     const last = [...all].sort(bySortKey).at(-1)?.sortKey ?? null;
-    await saveRecord("pobBuilds", newBuildRecord({ ...input, sortKey: await keyBetween(last, null) }));
+    await saveRecord(col.builds, newBuildRecord({ ...input, sortKey: await keyBetween(last, null) }));
   };
 
   // Открытый билд удалили (здесь или на другом устройстве) — назад к списку.
@@ -117,7 +126,7 @@ export function PobBuildsPage() {
   return (
     <Page
       title="Билды"
-      subtitle={`Сборки Path of Building · ${signedIn ? "синхронизируются с аккаунтом" : "хранятся на этом компьютере, с аккаунтом — на всех устройствах"}`}
+      subtitle={`Сборки ${game === "poe2" ? "Path of Building 2" : "Path of Building"} (${GAME_LABEL[game]}) · ${signedIn ? "синхронизируются с аккаунтом" : "хранятся на этом компьютере, с аккаунтом — на всех устройствах"}`}
       actions={
         <>
           <Button icon={Import} onClick={() => setDialog({ kind: "import" })}>
@@ -211,7 +220,7 @@ export function PobBuildsPage() {
           initial={dialog.build.name}
           max={NAME_MAX}
           onClose={() => setDialog(null)}
-          onSave={(name) => saveRecord("pobBuilds", { ...dialog.build, name })}
+          onSave={(name) => saveRecord(col.builds, { ...dialog.build, name })}
         />
       )}
       {dialog?.kind === "new-group" && (
@@ -222,7 +231,7 @@ export function PobBuildsPage() {
           max={GROUP_NAME_MAX}
           onClose={() => setDialog(null)}
           onSave={async (name) => {
-            const saved = (await saveRecord("pobBuildGroups", { name, sortKey: await keyBetween(groups.at(-1)?.sortKey ?? null, null) })) as PobBuildGroup;
+            const saved = (await saveRecord(col.groups, { name, sortKey: await keyBetween(groups.at(-1)?.sortKey ?? null, null) })) as PobBuildGroup;
             setFilter({ kind: "group", id: saved.id });
           }}
         />
@@ -234,7 +243,7 @@ export function PobBuildsPage() {
           initial={dialog.group.name}
           max={GROUP_NAME_MAX}
           onClose={() => setDialog(null)}
-          onSave={(name) => saveRecord("pobBuildGroups", { ...dialog.group, name })}
+          onSave={(name) => saveRecord(col.groups, { ...dialog.group, name })}
         />
       )}
       {dialog?.kind === "delete-group" && (
@@ -244,8 +253,8 @@ export function PobBuildsPage() {
           action="Удалить группу"
           onClose={() => setDialog(null)}
           onConfirm={async () => {
-            for (const b of all.filter((b) => b.groupId === dialog.group.id)) await saveRecord("pobBuilds", { ...b, groupId: null });
-            await removeRecord("pobBuildGroups", dialog.group.id);
+            for (const b of all.filter((b) => b.groupId === dialog.group.id)) await saveRecord(col.builds, { ...b, groupId: null });
+            await removeRecord(col.groups, dialog.group.id);
           }}
         />
       )}
@@ -255,7 +264,7 @@ export function PobBuildsPage() {
           text={`«${nameWithGroup(dialog.build, groupName(dialog.build))}» удалится из библиотеки${signedIn ? " и с других устройств" : ""}.`}
           action="Удалить"
           onClose={() => setDialog(null)}
-          onConfirm={() => removeRecord("pobBuilds", dialog.build.id)}
+          onConfirm={() => removeRecord(col.builds, dialog.build.id)}
         />
       )}
     </Page>

@@ -3,7 +3,7 @@ import { Copy, Eye, FileUp, Import, Save, Trash2, Upload } from "lucide-react";
 import { Banner, Button, Checkbox, Dialog, Field, fieldClasses, Input, Select, toast, cx } from "@/design-system";
 import type { PobBuild } from "@/generated/PobBuild";
 import type { PobLink } from "@/generated/PobLink";
-import { buildSubtitle, classLabel, decodeBuild, fetchBuild, looksLikeLink, NAME_MAX, normalizeCode, SITE_LABEL, type PobBuildGroup, type PobBuildRecord } from "./model";
+import { buildSubtitle, classLabel, decodeBuild, fetchBuild, looksLikeLink, NAME_MAX, normalizeCode, pobGame, SITE_LABEL, type PobBuildGroup, type PobBuildRecord } from "./model";
 import { parseImport, runImport, type ImportResult } from "./import";
 import { Fact, Portrait } from "./parts";
 import { useSharePrefs } from "./share";
@@ -100,7 +100,11 @@ export function AddBuildDialog({
       open
       onOpenChange={(open) => !open && onClose()}
       title="Добавить билд"
-      description="Ссылка pobb.in, Pastebin или poe.ninja/pob — или код экспорта из Path of Building (Import/Export Build → Generate). Код разбирается на этом компьютере."
+      description={
+        pobGame() === "poe2"
+          ? "Ссылка pobb.in, poe.ninja/poe2/pob, maxroll.gg/poe2/pob, poe2db.tw/pob или Pastebin — или код экспорта из Path of Building 2. Код разбирается на этом компьютере."
+          : "Ссылка pobb.in, Pastebin или poe.ninja/pob — или код экспорта из Path of Building (Import/Export Build → Generate). Код разбирается на этом компьютере."
+      }
       className="w-140"
       footer={
         <>

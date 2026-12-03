@@ -163,7 +163,8 @@ fn match_stage(build: &PobBuild, item: usize) -> (usize, usize) {
 
 /// Этапы билда для `PUT /v1/builds/:recordId/tracking`.
 fn snapshot(app: &AppHandle, code: &str) -> Result<(String, Vec<Value>), String> {
-    let build = pob_parser::parse_code(code).map_err(|e| e.to_string())?;
+    // Отслеживание цены — только PoE1 (PoE2 — позже, с пулом поисков trade2).
+    let build = pob_parser::parse_code_for(code, pob_parser::PobGame::Poe1).map_err(|e| e.to_string())?;
     let catalog = app.state::<DatasetService>().catalog().ok_or("справочник ещё не загружен")?;
     let dataset_id = catalog.manifest.dataset_id.clone();
     let prices = app.state::<PricesService>();

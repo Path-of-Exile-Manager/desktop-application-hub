@@ -58,6 +58,17 @@ const META_PREFIXES: &[&str] = &[
     "Note:",
     "Influence1:",
     "Influence2:",
+    // PoB2
+    "Rune:",
+    "Spirit:",
+    "Charm Slots:",
+    "Runic Ward:",
+    "Unreleased:",
+    "Version:",
+    "Selected Version:",
+    "Base Variant:",
+    "Selected Base Variant",
+    "Selected Variant Group",
 ];
 
 /// Служебные строки целиком: влияния и отметки предмета.
@@ -155,6 +166,10 @@ struct LineTags {
     implicit: bool,
     mutated: bool,
     custom: bool,
+    rune: bool,
+    desecrated: bool,
+    /// PoB2: строка выключена (`{disabled}`) — в предмете её нет.
+    disabled: bool,
     eldritch: Option<PobEldritch>,
     range: Option<f64>,
     variants: Option<Vec<u32>>,
@@ -176,6 +191,9 @@ fn take_tags(line: &str) -> (LineTags, &str) {
             "implicit" => tags.implicit = true,
             "mutated" => tags.mutated = true,
             "custom" => tags.custom = true,
+            "rune" => tags.rune = true,
+            "desecrated" => tags.desecrated = true,
+            "disabled" => tags.disabled = true,
             "exarch" => tags.eldritch = Some(PobEldritch::SearingExarch),
             "eater" => tags.eldritch = Some(PobEldritch::EaterOfWorlds),
             "range" => tags.range = value.trim().parse().ok(),
@@ -301,6 +319,8 @@ pub(crate) fn parse_item_text(
         evasion: None,
         energy_shield: None,
         ward: None,
+        runes: Vec::new(),
+        spirit: None,
         radius: None,
         limited_to: None,
         talisman_tier: None,
@@ -457,6 +477,9 @@ pub(crate) fn parse_item_text(
         {
             continue;
         }
+        if tags.disabled {
+            continue;
+        }
         item.mods.push(mod_line(
             line,
             text,
@@ -498,7 +521,10 @@ fn read_property(item: &mut PobItem, line: &str) -> bool {
         "Armour" => item.armour = item.armour.or(leading_u32(value)),
         "Evasion" | "Evasion Rating" => item.evasion = item.evasion.or(leading_u32(value)),
         "Energy Shield" => item.energy_shield = item.energy_shield.or(leading_u32(value)),
-        "Ward" => item.ward = item.ward.or(leading_u32(value)),
+        "Ward" | "Runic Ward" => item.ward = item.ward.or(leading_u32(value)),
+        "Spirit" => item.spirit = item.spirit.or(leading_u32(value)),
+        // пустое гнездо PoB2 пишет `Rune: None`
+        "Rune" => item.runes.extend(text().filter(|rune| rune != "None")),
         "Radius" => item.radius = item.radius.take().or_else(text),
         "Limited to" => item.limited_to = item.limited_to.or(leading_u32(value)),
         "Talisman Tier" => item.talisman_tier = item.talisman_tier.or(leading_u32(value)),
@@ -544,5 +570,7 @@ fn mod_line(
         bounds: if ranged { roll_bounds(text) } else { None },
         roll,
         variant: tags.variants.is_some(),
+        rune: tags.rune,
+        desecrated: tags.desecrated,
     }
 }

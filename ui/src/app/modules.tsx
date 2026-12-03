@@ -164,7 +164,8 @@ const POB_BUILDS: ModuleDef = {
   icon: Library,
   group: "builds",
   component: PobBuildsPage,
-  keywords: "pob path of building билд сборка гайд библиотека группы pobb trade покупки",
+  keywords: "pob path of building билд сборка гайд библиотека группы pobb trade покупки pob2 maxroll poe2db",
+  games: BOTH_GAMES,
 };
 
 const SETTINGS: ModuleDef = {

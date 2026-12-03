@@ -39,6 +39,14 @@ synthesised: boolean,
  */
 crafted: boolean, armour: number | null, evasion: number | null, energyShield: number | null, ward: number | null, 
 /**
+ * PoE2: вставленные руны, ядра, идолы (`Rune: Greater Desert Rune`), по гнёздам.
+ */
+runes: Array<string>, 
+/**
+ * PoE2: `Spirit: 100`.
+ */
+spirit: number | null, 
+/**
  * Радиус самоцвета: `Medium`, `Variable`.
  */
 radius: string | null, 

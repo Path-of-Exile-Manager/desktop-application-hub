@@ -3,12 +3,27 @@ import type { PobBuild } from "@/generated/PobBuild";
 import type { PobFetched } from "@/generated/PobFetched";
 import type { PobLink } from "@/generated/PobLink";
 import type { PobSite } from "@/generated/PobSite";
+import type { Game } from "@/generated/Game";
+import { useShell } from "@/app/store";
+import type { SyncCollection } from "@/app/sync";
 
 // Библиотека билдов (план shared/docs/pob-trader.md, P6): записи коллекций pobBuilds и
 // pobBuildGroups (формы /v1/sync, проверка — src-tauri/src/sync/records.rs). Код PoB хранится как
 // есть, без пробелов; класс, восхождение и уровень берутся из кода при добавлении.
+// В режиме PoE 2 — своя библиотека: коллекции poe2PobBuilds / poe2PobBuildGroups, коды Path of
+// Building 2, цены и trade2 PoE2 (shared/docs/poe2-research.md, P7).
 
 export type PobBuildSite = PobSite;
+
+export const POB_COLLECTIONS = {
+  poe1: { builds: "pobBuilds", groups: "pobBuildGroups" },
+  poe2: { builds: "poe2PobBuilds", groups: "poe2PobBuildGroups" },
+} as const satisfies Record<Game, { builds: SyncCollection; groups: SyncCollection }>;
+
+/** Игра вкладки — игра из шапки; страница пересоздаётся при её смене. */
+export const pobGame = (): Game => useShell.getState().game;
+export const buildsCollection = () => POB_COLLECTIONS[pobGame()].builds;
+export const groupsCollection = () => POB_COLLECTIONS[pobGame()].groups;
 
 export type PobBuildRecord = {
   id: string;
@@ -39,22 +54,23 @@ export const GROUP_NAME_MAX = 100;
 /** Код экспорта без пробелов и переводов строк: так его хранит сервер. */
 export const normalizeCode = (code: string) => code.replace(/\s+/g, "");
 
-/** Код PoB → сборка (ядро, `pob-parser`). Ошибка — текстом для пользователя. */
-export const decodeBuild = (code: string) => invoke<PobBuild>("pob_decode", { code });
+/** Код PoB → сборка игры вкладки (ядро, `pob-parser`). Ошибка — текстом для пользователя, в том
+ *  числе «это билд PoE 2 — переключитесь…». */
+export const decodeBuild = (code: string) => invoke<PobBuild>("pob_decode", { code, game: pobGame() });
 
-/** Ссылка pobb.in / Pastebin / poe.ninja → код и сборка (ядро скачивает само). */
-export const fetchBuild = (url: string) => invoke<PobFetched>("pob_fetch", { url });
+/** Ссылка pobb.in / Pastebin / poe.ninja / maxroll / poe2db → код и сборка (ядро скачивает само). */
+export const fetchBuild = (url: string) => invoke<PobFetched>("pob_fetch", { url, game: pobGame() });
 
 /** Ссылка, а не код: есть схема или начинается с сайта (как `looks_like_link` в pob-parser). */
 export function looksLikeLink(input: string): boolean {
   const s = input.trim().toLowerCase();
-  return s.includes("://") || ["pobb.in/", "pastebin.com/", "poe.ninja/", "www."].some((p) => s.startsWith(p));
+  return s.includes("://") || ["pobb.in/", "pastebin.com/", "poe.ninja/", "maxroll.gg/", "poe2db.tw/", "www."].some((p) => s.startsWith(p));
 }
 
 /** Открыть страницу сборки на её сайте (ядро проверяет адрес по белому списку). */
 export const openSourcePage = (url: string) => invoke<void>("pob_open_page", { url });
 
-export const SITE_LABEL: Record<PobSite, string> = { POBBIN: "pobb.in", PASTEBIN: "Pastebin", POE_NINJA: "poe.ninja" };
+export const SITE_LABEL: Record<PobSite, string> = { POBBIN: "pobb.in", PASTEBIN: "Pastebin", POE_NINJA: "poe.ninja", MAXROLL: "Maxroll", POE2DB: "poe2db.tw" };
 
 export const sourceOf = (link: PobLink | null): PobBuildRecord["source"] => (link ? { site: link.site, idOnSite: link.idOnSite, url: link.url } : null);
 
@@ -78,6 +94,13 @@ export const CLASS_TONE: Record<string, string> = {
   Shadow: "text-game-socket-green",
   Ranger: "text-game-socket-green",
   Scion: "text-game-socket-white",
+  // PoE2
+  Warrior: "text-game-socket-red",
+  Mercenary: "text-game-socket-red",
+  Druid: "text-game-socket-red",
+  Sorceress: "text-game-socket-blue",
+  Huntress: "text-game-socket-green",
+  Monk: "text-game-socket-green",
 };
 
 /** Подходит ли билд под строку поиска: название, класс, восхождение. */

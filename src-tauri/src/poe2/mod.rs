@@ -6,4 +6,5 @@ pub mod catalog;
 pub mod dataset;
 pub mod economy;
 pub mod map_search;
+pub mod pob;
 pub mod trade;
