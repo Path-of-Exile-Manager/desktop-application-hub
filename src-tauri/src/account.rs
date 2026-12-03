@@ -424,6 +424,19 @@ pub(crate) fn send_signed_in_raw<T: DeserializeOwned>(app: &AppHandle, call: imp
     }
 }
 
+/// Запрос к маршруту, открытому и без входа (пул поисков): вошедший идёт с токеном, остальные —
+/// анонимно, по `X-Device-Id`, который `Api` ставит в каждый запрос.
+pub(crate) fn send_optionally_signed_in_raw<T: DeserializeOwned>(app: &AppHandle, call: impl Fn() -> Call) -> Result<T, SignedInError> {
+    if app.state::<AccountService>().status().state == AccountState::SignedIn {
+        return send_signed_in_raw(app, call);
+    }
+    match api(app).send::<T>(call()) {
+        Ok(Reply::Fresh { value, .. }) => Ok(value),
+        Ok(Reply::NotModified { .. }) => Err(SignedInError::Auth("сервер ответил 304 без запроса".into())),
+        Err(e) => Err(SignedInError::Api(e)),
+    }
+}
+
 fn send_signed_in<T: DeserializeOwned>(app: &AppHandle, call: impl Fn() -> Call) -> Result<T, String> {
     send_signed_in_raw(app, call).map_err(|e| e.message())
 }

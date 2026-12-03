@@ -4,9 +4,10 @@
 //! сайте торговли с IP пользователя без входа и отправляет найденные предложения
 //! (`POST /v1/market/reports`).
 //!
-//! Работает у любого вошедшего, если «Помогать оценивать цены» включено в настройках. Право
-//! `builds.track` (`/v1/me`) нужно только для отслеживания своих билдов: искатель читает его для
-//! интерфейса (`allowed`). Бюджет — поисков в час (по умолчанию 30);
+//! Работает у всех, если «Помогать оценивать цены» включено (по умолчанию — да): вошедший — с
+//! токеном, без входа — по `X-Device-Id` (shared/docs/poe2-research.md, P8). Право
+//! `builds.track` (`/v1/me`) нужно только для отслеживания своих билдов: искатель читает его у
+//! вошедшего для интерфейса (`allowed`). Бюджет — поисков в час (по умолчанию 30);
 //! поиски человека в браузере главнее: правило лимита сайта, использованное на 2/3, — пауза до
 //! конца его окна. 429 — пауза на `Retry-After`, задания возвращаются в пул.
 //! Отслеживание билдов и цены — `tracking.rs` (шаг T7).
@@ -25,7 +26,7 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 use ts_rs::TS;
 
-use crate::account::{send_signed_in_raw, AccountService, AccountState, SignedInError};
+use crate::account::{send_optionally_signed_in_raw, send_signed_in_raw, AccountService, AccountState, SignedInError};
 use crate::api::{ApiErrorKind, Call};
 use trade_client::{report_json, TradeClient, TradeError};
 
@@ -53,7 +54,6 @@ const HOUR: Duration = Duration::from_secs(60 * 60);
 pub enum MarketState {
     /// Выключено в настройках.
     Disabled,
-    SignedOut,
     /// Ждёт заданий или бюджета.
     Idle,
     Searching,
@@ -178,15 +178,13 @@ fn step(app: &AppHandle, client: &mut TradeClient) -> Duration {
         let inner = service.inner.lock().unwrap();
         (inner.status.enabled, inner.status.budget_per_hour)
     };
+    // Пул открыт и без входа (по `X-Device-Id`); право `builds.track` — только у вошедшего.
     if app.state::<AccountService>().status().state != AccountState::SignedIn {
         update(app, |inner| {
             inner.status.allowed = None;
             inner.permission_checked = None;
         });
-        set_state(app, MarketState::SignedOut, None);
-        return IDLE_POLL;
-    }
-    if let Err(wait) = check_permission(app) {
+    } else if let Err(wait) = check_permission(app) {
         return wait;
     }
     if !enabled || budget == 0 {
@@ -206,7 +204,7 @@ fn step(app: &AppHandle, client: &mut TradeClient) -> Duration {
         return oldest.map(|at| HOUR.saturating_sub(at.elapsed()) + Duration::from_secs(1)).unwrap_or(IDLE_POLL);
     }
     let capacity = LEASE_CAPACITY.min(budget - used);
-    let tasks: Value = match send_signed_in_raw(app, || Call::post("/v1/market/lease", json!({ "capacity": capacity }))) {
+    let tasks: Value = match send_optionally_signed_in_raw(app, || Call::post("/v1/market/lease", json!({ "capacity": capacity }))) {
         Ok(value) => value,
         Err(e) => return failed_request(app, e),
     };
@@ -252,7 +250,7 @@ fn step(app: &AppHandle, client: &mut TradeClient) -> Duration {
     if let Some(wait) = paused_for {
         update(app, |inner| inner.paused_until = Some(Instant::now() + Duration::from_secs(wait)));
     }
-    if let Err(e) = send_signed_in_raw::<Value>(app, || Call::post("/v1/market/reports", json!({ "reports": reports }))) {
+    if let Err(e) = send_optionally_signed_in_raw::<Value>(app, || Call::post("/v1/market/reports", json!({ "reports": reports }))) {
         return failed_request(app, e);
     }
     if paused_for.is_some() {

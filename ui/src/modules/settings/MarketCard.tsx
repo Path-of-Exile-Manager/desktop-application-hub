@@ -12,8 +12,6 @@ function describe(status: MarketStatus): string {
   switch (status.state) {
     case "disabled":
       return "Выключено";
-    case "signedOut":
-      return "Нужен вход в аккаунт";
     case "idle":
       return "Ждёт заданий";
     case "searching":
@@ -25,22 +23,22 @@ function describe(status: MarketStatus): string {
   }
 }
 
-/** Видна всем вошедшим: задания пула выдаются любому аккаунту. */
+/** Видна всем: задания пула выдаются и без входа в аккаунт. */
 export function MarketCard() {
   const status = useMarket((m) => m.status);
   const enabled = useShell((s) => s.marketHelp);
   const budget = useShell((s) => s.marketBudget);
   const setEnabled = useShell((s) => s.setMarketHelp);
   const setBudget = useShell((s) => s.setMarketBudget);
-  if (!status || status.state === "signedOut") return null;
+  if (!status) return null;
 
   return (
     <Card>
       <CardHeader title="Помощь в оценке цен" aside={<Switch aria-label="Помогать оценивать цены" checked={enabled} onCheckedChange={setEnabled} />} />
       <CardSection className="flex flex-col gap-4">
         <p className="text-label text-text-secondary">
-          Приложение в фоне ищет на сайте торговли вещи отслеживаемых билдов и кластерные самоцветы для «Выгодных кластеров» — с вашего адреса, без входа на сайт, — и
-          отправляет цены на сервер. Ваши собственные поиски в браузере всегда в приоритете: если сайт близок к лимиту, приложение ждёт.
+          Приложение в фоне ищет на сайте торговли вещи отслеживаемых билдов, боссов и кластерные самоцветы для «Выгодных кластеров» — с вашего адреса, без входа на сайт, —
+          и отправляет цены на сервер. Работает и без аккаунта. Ваши собственные поиски в браузере всегда в приоритете: если сайт близок к лимиту, приложение ждёт.
         </p>
         <Field label="Поисков в час" hint="Лимит сайта — около 100 в час на адрес, вместе с вашими поисками">
           {() => <Slider aria-label="Поисков в час" min={0} max={60} step={5} value={budget} onValueChange={setBudget} disabled={!enabled} />}
