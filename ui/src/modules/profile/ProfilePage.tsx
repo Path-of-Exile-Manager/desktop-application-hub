@@ -2,16 +2,18 @@ import { useEffect, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   Archive,
+  Award,
   Bookmark,
   Check,
   Download,
   Eye,
   History,
+  House,
   Library,
   ListOrdered,
+  Lock,
   LogIn,
   LogOut,
-  Minus,
   Monitor,
   Pin,
   Puzzle,
@@ -21,6 +23,7 @@ import {
   ShieldCheck,
   Skull,
   Trash2,
+  TrendingUp,
   UserRound,
   type LucideIcon,
 } from "lucide-react";
@@ -53,17 +56,18 @@ export function ProfilePage() {
       <div className="flex flex-col gap-4">
         {signedIn ? <SignedInHeader status={status} /> : <GuestHeader status={status} />}
         {signedIn && <FirstSyncBanner />}
+        {!signedIn && <CapabilitiesCard signedIn={false} />}
         <MyDataCard />
         <div className="grid grid-cols-2 items-start gap-4">
           <div className="flex min-w-0 flex-col gap-4">
             <ContributionCard signedIn={signedIn} />
-            {signedIn && <CapabilitiesCard />}
           </div>
           <div className="flex min-w-0 flex-col gap-4">
             <PoeAccountCard />
             <DiscordCard />
           </div>
         </div>
+        {signedIn && <CapabilitiesCard signedIn />}
         {signedIn && <DevicesCard />}
         {signedIn && <DangerCard />}
       </div>
@@ -127,12 +131,6 @@ function SignedInHeader({ status }: { status: AccountStatus | null }) {
   );
 }
 
-const GUEST_BENEFITS = [
-  "Закладки, история, пины и список отслеживания — общие с расширением и другими компьютерами",
-  "Отслеживание цен билдов и свои хайдауты на сервере",
-  "Вклад в общие цены сохраняется в аккаунте",
-];
-
 function GuestHeader({ status }: { status: AccountStatus | null }) {
   const [busy, setBusy] = useState(false);
   const signingIn = status?.state === "signingIn";
@@ -154,17 +152,10 @@ function GuestHeader({ status }: { status: AccountStatus | null }) {
               )}
             </>
           ) : (
-            <>
-              <p className="text-label text-text-secondary">Аккаунт не обязателен — всё работает и без него. С аккаунтом:</p>
-              <ul className="flex flex-col gap-1">
-                {GUEST_BENEFITS.map((text) => (
-                  <li key={text} className="flex items-start gap-2 text-body text-text-primary">
-                    <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-status-success-fg" />
-                    {text}
-                  </li>
-                ))}
-              </ul>
-            </>
+            <p className="max-w-160 text-body text-text-secondary">
+              Войдите через Discord — данные станут общими с расширением браузера и другими компьютерами, а вклад в общие цены сохранится. Аккаунт не обязателен: всё
+              остальное работает и без него.
+            </p>
           )}
           {status?.message && <p className="text-label text-status-warning-fg">{status.message}</p>}
         </div>
@@ -480,32 +471,75 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function CapabilitiesCard() {
+/** `on` — доступно; `invite` — вошёл, но нужно право; `locked` — откроется после входа. */
+type FeatureState = "on" | "invite" | "locked";
+type Feature = { icon: LucideIcon; title: string; text: string; state: FeatureState };
+
+/**
+ * Что даёт аккаунт — плитками с иконкой и описанием. Вошедшему — что доступно и что по приглашению,
+ * гостю — всё, что откроется после входа (сразу под шапкой). Во всю ширину страницы.
+ */
+function CapabilitiesCard({ signedIn }: { signedIn: boolean }) {
   const profile = useProfileData((p) => p.profile);
   const permissions = profile?.permissions ?? [];
   const admin = profile?.role === "ADMIN" || profile?.role === "OWNER";
-  const rows: { label: string; on: boolean; hint?: string }[] = [
-    { label: "Синхронизация с расширением и другими компьютерами", on: true },
-    { label: "Свои хайдауты на сервере", on: true },
-    { label: "Вклад в общие цены сохраняется в аккаунте", on: true },
-    { label: "Отслеживание цен билдов", on: permissions.includes("builds.track"), hint: "пока по приглашению" },
-    ...(admin ? [{ label: "Панель администратора", on: true }] : []),
+  const base: FeatureState = signedIn ? "on" : "locked";
+  const features: Feature[] = [
+    {
+      icon: RefreshCw,
+      title: "Синхронизация",
+      text: "Закладки, история, пины, Watchlist и билды — общие с расширением браузера и другими компьютерами.",
+      state: base,
+    },
+    { icon: House, title: "Хайдауты на сервере", text: "Храните свои хайдауты и делитесь ими с другими игроками.", state: base },
+    {
+      icon: TrendingUp,
+      title: "Цена билдов",
+      text: "Цена каждого этапа билда, график и уведомления, когда она заметно меняется.",
+      state: !signedIn ? "locked" : permissions.includes("builds.track") ? "on" : "invite",
+    },
+    { icon: Award, title: "Вклад в аккаунте", text: "Уровень и место среди пользователей сохраняются — и на другом компьютере, и после переустановки.", state: base },
+    ...(admin ? [{ icon: ShieldCheck, title: "Панель администратора", text: "Лиги и цены, пользователи, релизы и модерация.", state: "on" as const }] : []),
   ];
+  const available = features.filter((f) => f.state === "on").length;
+
   return (
     <Card>
-      <CardHeader title="Возможности аккаунта" />
-      <CardSection className="flex flex-col gap-1.5">
-        {rows.map((row) => (
-          <p key={row.label} className={cx("flex items-start gap-2 text-body", row.on ? "text-text-primary" : "text-text-secondary")}>
-            {row.on ? <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-status-success-fg" /> : <Minus aria-hidden className="mt-0.5 size-4 shrink-0 text-icon-default" />}
-            <span>
-              {row.label}
-              {!row.on && row.hint && <span className="text-label"> — {row.hint}</span>}
-            </span>
-          </p>
+      <CardHeader
+        title={signedIn ? "Возможности аккаунта" : "Что даёт аккаунт"}
+        aside={signedIn ? `доступно ${available} из ${features.length}` : "откроется после входа через Discord"}
+      />
+      <CardSection className={cx("grid grid-cols-2 gap-2", features.length > 4 ? "xl:grid-cols-5" : "xl:grid-cols-4")}>
+        {features.map((f) => (
+          <FeatureTile key={f.title} feature={f} />
         ))}
       </CardSection>
     </Card>
+  );
+}
+
+function FeatureTile({ feature }: { feature: Feature }) {
+  const Icon = feature.icon;
+  // Гостю плитки — реклама входа: яркие, с замком; приглушена только недоступная вошедшему.
+  const on = feature.state !== "invite";
+  return (
+    <div className={cx("flex flex-col gap-2 rounded-md border p-3", on ? "border-border-subtle bg-bg-app" : "border-dashed border-border-default")}>
+      <div className="flex items-start justify-between gap-2">
+        <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-md", on ? "bg-bg-selected text-icon-accent" : "bg-bg-hover text-icon-default")}>
+          <Icon aria-hidden className="size-4.5" />
+        </span>
+        {feature.state === "on" && <StatusBadge status="success">доступно</StatusBadge>}
+        {feature.state === "invite" && <Badge tone="muted">по приглашению</Badge>}
+        {feature.state === "locked" && (
+          <Badge tone="muted">
+            <Lock aria-hidden className="size-3" />
+            после входа
+          </Badge>
+        )}
+      </div>
+      <p className={cx("text-body font-semibold", on ? "text-text-primary" : "text-text-secondary")}>{feature.title}</p>
+      <p className="-mt-1 text-label text-text-secondary">{feature.text}</p>
+    </div>
   );
 }
 
