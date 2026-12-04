@@ -85,6 +85,17 @@ fn open_devtools(window: tauri::WebviewWindow) -> Result<(), String> {
     }
 }
 
+/// Открыть ссылку из текста (описания релизов) в браузере. Только `https://` — другие схемы
+/// (`file:`, протоколы приложений) из чужого markdown не открываем.
+#[tauri::command]
+fn open_link(app: tauri::AppHandle, url: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    if !url.starts_with("https://") {
+        return Err("открываются только ссылки https://".into());
+    }
+    app.opener().open_url(&url, None::<&str>).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -132,6 +143,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             open_devtools,
+            open_link,
             game::game_status,
             server::server_status,
             account::account_status,
@@ -277,6 +289,7 @@ pub fn run() {
             updater::updater_check,
             updater::updater_restart,
             updater::updater_dismiss_whats_new,
+            updater::updater_changelog,
         ])
         .build(tauri::generate_context!())
         .expect("error while running tauri application")

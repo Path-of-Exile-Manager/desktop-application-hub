@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Coins, PanelRightClose, PanelRightOpen, Wrench } from "lucide-react";
+import { Coins, PanelRightClose, PanelRightOpen, ScrollText, Wrench } from "lucide-react";
 import {
   AppShell,
   CommandPalette,
@@ -45,6 +45,7 @@ import { splashVersion } from "@/app/SplashReplay";
 import { DevBadge } from "@/app/DevBadge";
 import { PageErrorBoundary } from "@/app/PageErrorBoundary";
 import { MandatoryUpdateScreen, UpdateTitleAction, useUpdaterStatusSync, WhatsNewDialog } from "@/app/updater";
+import { ChangelogDialog, openChangelog } from "@/app/changelog";
 import { useFarmLogSync } from "@/modules/bosses/runs";
 import { KillDialogHost } from "@/modules/bosses/KillDialog";
 
@@ -132,6 +133,14 @@ export default function App() {
           },
         ]
       : []),
+    {
+      id: "cmd-changelog",
+      group: "Команды",
+      label: "История изменений",
+      icon: ScrollText,
+      keywords: "changelog что нового версии релизы обновления",
+      onSelect: () => openChangelog(),
+    },
     ...(Object.keys(PRICE_MODES) as PriceMode[])
       .filter((mode) => mode !== priceMode)
       .map((mode) => ({
@@ -210,6 +219,7 @@ export default function App() {
       </AppShell>
       <MandatoryUpdateScreen />
       <WhatsNewDialog enabled={startup.phase === "done"} />
+      <ChangelogDialog />
       <KillDialogHost />
       <CommandPalette open={s.paletteOpen} onOpenChange={s.setPaletteOpen} items={paletteItems} groups={["Модули", "Команды"]} />
       {startup.phase !== "done" && <SplashScreen steps={startup.steps} version={splashVersion(s.developerMode)} leaving={startup.phase === "leaving"} />}

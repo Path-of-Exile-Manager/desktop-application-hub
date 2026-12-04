@@ -1,4 +1,5 @@
-import { RefreshCw, RotateCw } from "lucide-react";
+import { RefreshCw, RotateCw, ScrollText } from "lucide-react";
+import { openChangelog } from "@/app/changelog";
 import { Button, Card, CardHeader, CardSection } from "@/design-system";
 import { APP_VERSION } from "@/app/startup";
 import { checkForUpdates, downloadPercent, formatBytes, ReleaseNotes, restartToUpdate, useUpdater, type UpdateStatus } from "@/app/updater";
@@ -62,10 +63,13 @@ export function UpdatesCard() {
           <Button icon={RefreshCw} disabled={busy} onClick={checkForUpdates}>
             Проверить обновления
           </Button>
+          <Button variant="ghost" icon={ScrollText} onClick={() => openChangelog()}>
+            История изменений
+          </Button>
         </div>
         {showNotes && (
-          <div className="flex flex-col gap-1.5 border-t border-border-subtle pt-3">
-            <p className="text-label font-semibold text-text-primary">Что нового в {status.version}</p>
+          <div className="flex flex-col gap-2 border-t border-border-subtle pt-3">
+            <p className="text-label font-semibold text-text-secondary">Что нового в {status.version}</p>
             <ReleaseNotes notes={status.notes} />
           </div>
         )}

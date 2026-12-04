@@ -31,7 +31,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use ts_rs::TS;
 
-use crate::api::Api;
+use crate::api::{Api, Call, Reply};
 use crate::paths::write_atomic;
 use crate::server::ServerWatcher;
 
@@ -460,6 +460,34 @@ pub async fn updater_restart(app: AppHandle) -> Result<(), String> {
         };
         install(&app, &service, &update, &file);
         Err(service.status().error.unwrap_or_else(|| "установщик не запустился".into()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Релиз в истории изменений (`GET /v1/app/releases/windows-x86_64`).
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct ChangelogEntry {
+    pub version: String,
+    /// Описание релиза с GitHub (markdown как есть).
+    pub notes: String,
+    /// ISO.
+    pub published_at: String,
+    pub mandatory: bool,
+}
+
+/// История изменений: все выпущенные версии (кроме задержанных), от новой к старой.
+#[tauri::command]
+pub async fn updater_changelog(app: AppHandle) -> Result<Vec<ChangelogEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let api = app.state::<Arc<Api>>().inner().clone();
+        match api.send::<Vec<ChangelogEntry>>(Call::get("/v1/app/releases/windows-x86_64")) {
+            Ok(Reply::Fresh { value, .. }) => Ok(value),
+            Ok(Reply::NotModified { .. }) => Err("сервер ответил 304 без запроса".to_string()),
+            Err(e) => Err(e.message),
+        }
     })
     .await
     .map_err(|e| e.to_string())?

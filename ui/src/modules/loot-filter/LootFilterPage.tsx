@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Download, ExternalLink, FolderOpen, LoaderCircle, Monitor, RefreshCw, TriangleAlert } from "lucide-react";
-import { Badge, Banner, Button, Card, CardHeader, CardSection, Checkbox, Dialog, EmptyState, Page, Select, StatusBadge, Switch, toast } from "@/design-system";
+import { Badge, Banner, Button, Card, CardHeader, CardSection, Checkbox, Dialog, EmptyState, Markdown, Page, Select, StatusBadge, Switch, toast } from "@/design-system";
 import { useCurrentGame } from "@/app/current-game";
+import { openLink } from "@/app/release-notes";
 import { inTauri } from "@/app/window";
 import * as api from "./api";
 import type { LootFilterStatus, PlanEntry } from "./api";
@@ -13,23 +14,6 @@ const fail = (title: string) => (e: unknown) => toast({ status: "danger", title,
 
 function formatDate(iso: string | null | undefined): string {
   return iso ? new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" }) : "—";
-}
-
-/** Текст релиза (Markdown) — читаемым текстом: без значков-картинок, ссылки — их текстом. */
-function plainNotes(markdown: string): string {
-  return markdown
-    .split(/\r?\n/)
-    .filter((line) => !line.includes("![") && !/^\s*-{3,}\s*$/.test(line))
-    .map((line) =>
-      line
-        .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/^#+\s*/, "")
-        .replace(/^\s*[-*]\s+/, "• ")
-        .replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, "$1"),
-    )
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
 
 /** «Customsounds» → «Custom sounds»: имя папки стиля у NeverSink слитное. */
@@ -236,7 +220,7 @@ export function LootFilterPage() {
             {latest ? (
               <>
                 <p className="mb-2 text-body font-semibold text-text-primary">{latest.name}</p>
-                <div className="whitespace-pre-wrap text-label text-text-secondary">{plainNotes(latest.notes) || "Описания нет."}</div>
+                {latest.notes.trim() ? <Markdown text={latest.notes} onLink={openLink} /> : <p className="text-label text-text-secondary">Описания нет.</p>}
               </>
             ) : (
               <p className="text-body text-text-secondary">{checking ? "Проверяем…" : "Нет данных о версии."}</p>

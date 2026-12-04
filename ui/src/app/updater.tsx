@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { RefreshCw, RotateCw } from "lucide-react";
+import { PartyPopper, RefreshCw, RotateCw, ScrollText } from "lucide-react";
 import { create } from "zustand";
 import { AppLogo, Button, Dialog, toast } from "@/design-system";
 import type { UpdatePhase } from "@/generated/UpdatePhase";
 import type { UpdateStatus } from "@/generated/UpdateStatus";
 import type { WhatsNew } from "@/generated/WhatsNew";
 import { inTauri } from "./window";
+import { openChangelog } from "./changelog";
+import { ReleaseNotes } from "./release-notes";
 
 // Автообновление. Проверка, загрузка и установка — в ядре (src-tauri/src/updater.rs), событие `updater-status`.
 // Здесь: шаг экрана запуска, плашка «Перезапустить» в шапке, экран обязательного обновления, «Обновлено до X»,
@@ -164,11 +166,7 @@ export function MandatoryUpdateScreen() {
   );
 }
 
-/** «Что нового» в описании релиза — markdown как есть; без разметки, но с сохранёнными переносами. */
-export function ReleaseNotes({ notes }: { notes: string | null }) {
-  if (!notes?.trim()) return <p className="text-label text-text-secondary">Описание не добавлено.</p>;
-  return <div className="text-body whitespace-pre-wrap text-text-primary">{notes.trim()}</div>;
-}
+export { ReleaseNotes } from "./release-notes";
 
 /** «Обновлено до X» — один раз после установки. `enabled` — экран запуска уже закрыт. */
 export function WhatsNewDialog({ enabled }: { enabled: boolean }) {
@@ -183,12 +181,30 @@ export function WhatsNewDialog({ enabled }: { enabled: boolean }) {
     <Dialog
       open={open}
       onOpenChange={(o) => !o && close()}
-      title={`Обновлено до ${whatsNew.version}`}
+      title={
+        <span className="flex items-center gap-2">
+          <PartyPopper aria-hidden className="size-5 text-icon-accent" />
+          Обновлено до {whatsNew.version}
+        </span>
+      }
       description="Что нового в этой версии"
+      className="w-150"
       footer={
-        <Button variant="primary" onClick={close}>
-          Понятно
-        </Button>
+        <>
+          <Button
+            variant="ghost"
+            icon={ScrollText}
+            onClick={() => {
+              close();
+              openChangelog(whatsNew.version);
+            }}
+          >
+            Вся история изменений
+          </Button>
+          <Button variant="primary" onClick={close}>
+            Понятно
+          </Button>
+        </>
       }
     >
       <ReleaseNotes notes={whatsNew.notes} />

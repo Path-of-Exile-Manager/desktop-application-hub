@@ -56,6 +56,30 @@ if (import.meta.env.DEV) {
     installProfileDemo(profileKind);
     if (!module) s.openModule("profile");
   }
+  // changelog=1 — открыть «Историю изменений» (&version=0.8.1 — на этой версии; в браузере демо-релизы),
+  // demo=whatsnew — окно «Обновлено до X».
+  if (q.get("changelog") === "1" || q.get("demo") === "whatsnew") {
+    const [{ openChangelog, DEMO_CHANGELOG }, { useUpdater }] = await Promise.all([import("./app/changelog"), import("./app/updater")]);
+    if (q.get("changelog") === "1") openChangelog(q.get("version") ?? undefined);
+    if (q.get("demo") === "whatsnew") {
+      useUpdater.setState({
+        status: {
+          phase: "upToDate",
+          currentVersion: DEMO_CHANGELOG[0].version,
+          version: null,
+          notes: null,
+          pubDate: null,
+          mandatory: false,
+          downloaded: 0,
+          total: null,
+          error: null,
+          checkedAt: null,
+          settled: true,
+          whatsNew: { version: DEMO_CHANGELOG[0].version, notes: DEMO_CHANGELOG[0].notes },
+        },
+      });
+    }
+  }
   // demo=stash — «Тайник» с демо-снапшотами (в tauri dev — настоящие цены и иконки), demo=stash-login — вход.
   if (q.get("demo") === "stash" || q.get("demo") === "stash-login") {
     const [{ useStash }, { stashDemo }] = await Promise.all([import("./modules/stash/stash"), import("./modules/stash/demo")]);
