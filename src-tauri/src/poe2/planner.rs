@@ -527,7 +527,7 @@ pub fn next_stage(app: &AppHandle) -> Result<Option<String>, String> {
 /// Пора ли на следующий этап: последний этап с уровнем не выше текущего и дальше активного.
 fn suggestion_for(record: &PlannerBuild, character: &str, level: u32) -> Option<PlannerSuggestion> {
     let active = record.active_index();
-    let (index, stage) = record.stages.iter().enumerate().filter(|(_, s)| s.min_level.is_some_and(|m| m <= level)).next_back()?;
+    let (index, stage) = record.stages.iter().enumerate().rfind(|(_, s)| s.min_level.is_some_and(|m| m <= level))?;
     (index > active).then(|| PlannerSuggestion {
         build_id: record.id.clone(),
         build_name: record.name.clone(),
