@@ -11,7 +11,8 @@ import { fmtDate, fmtNumber, LoadError, LoadingRows, ReloadButton, SectionHeader
 type Overview = {
   users: { total: number; newLast7Days: number; blocked: number };
   pool: { searchesToday: number; searchesLast7Days: number; contributorsLast7Days: number };
-  jobs: { total: number; failed: number; running: number };
+  /** `failed`/`running` — без домашних задач; `homeOnly` — нет у старого api-admin. */
+  jobs: { total: number; failed: number; running: number; homeOnly?: number };
   priceUnmatched: { open: number };
   appRelease: { latestVersion: string; publishedAt: string; held: boolean; mandatory: boolean } | null;
   hideouts: { sharedPoe1: number; sharedPoe2: number; hiddenPoe1: number; hiddenPoe2: number };
@@ -84,7 +85,7 @@ function OverviewSection() {
             title="Задачи воркера"
             value={data.jobs.failed ? `${data.jobs.failed} с ошибкой` : "Всё в порядке"}
             tone={data.jobs.failed ? "danger" : undefined}
-            lines={[`всего ${data.jobs.total} · сейчас идут ${data.jobs.running}`]}
+            lines={[`всего ${data.jobs.total} · сейчас идут ${data.jobs.running}${data.jobs.homeOnly ? ` · из дома ${data.jobs.homeOnly}` : ""}`]}
             to="jobs"
           />
           <Tile
