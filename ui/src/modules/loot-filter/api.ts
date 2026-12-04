@@ -22,7 +22,20 @@ export const install = (game: Game, confirmed: string[]) => invoke<InstallResult
 export const openFolder = (game: Game) => invoke<void>("loot_filter_open_folder", { game });
 export const openFilterBlade = (game: Game) => invoke<void>("loot_filter_open_filterblade", { game });
 
-export const RELOAD_HINT = "В игре: Настройки → Интерфейс → фильтр предметов → «Перезагрузить».";
+export const RELOAD_HINT = "Перезагрузите фильтр в настройках игры.";
+
+/** `NeverSink's filter 2 - 3-STRICT.filter` → `3-STRICT`. */
+function shortName(name: string): string {
+  return /\d-[A-Z-]+/.exec(name)?.[0] ?? name;
+}
+
+/** Текст тоста после установки: коротко, без имён файлов целиком. */
+export function installedText(skipped: string[]): string {
+  if (skipped.length === 0) return RELOAD_HINT;
+  const names = skipped.map(shortName).join(", ");
+  const what = skipped.length === 1 ? `Пропущен ${names}` : `Пропущены ${names}`;
+  return `${what} — заменить можно на вкладке «Лут-фильтр». ${RELOAD_HINT}`;
+}
 
 /** Фоновое автообновление ядра — тостом на любой вкладке. Ставится в App.tsx. */
 export function useLootFilterEvents() {
@@ -32,9 +45,7 @@ export function useLootFilterEvents() {
       toast({
         status: payload.skipped.length ? "warning" : "success",
         title: `Фильтр NeverSink ${payload.game === "poe2" ? "PoE 2" : "PoE 1"} обновлён до ${payload.version}`,
-        description: payload.skipped.length
-          ? `Не тронуты (изменены вручную): ${payload.skipped.join(", ")}. ${RELOAD_HINT}`
-          : RELOAD_HINT,
+        description: installedText(payload.skipped),
       }),
     );
     return () => void unlisten.then((fn) => fn());

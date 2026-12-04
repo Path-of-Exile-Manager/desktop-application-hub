@@ -67,13 +67,7 @@ export function LootFilterPage() {
           toast({
             status: result.skipped.length ? "warning" : "success",
             title: `Фильтр ${result.version} установлен`,
-            description: [
-              `Записано файлов: ${result.written.length}${result.removed.length ? `, удалено старых: ${result.removed.length}` : ""}.`,
-              result.skipped.length ? `Не тронуты: ${result.skipped.map((s) => `${s.name} (${s.reason})`).join(", ")}.` : null,
-              api.RELOAD_HINT,
-            ]
-              .filter(Boolean)
-              .join(" "),
+            description: api.installedText(result.skipped.map((s) => s.name)),
           });
           return api.status(game).then(setState);
         },
