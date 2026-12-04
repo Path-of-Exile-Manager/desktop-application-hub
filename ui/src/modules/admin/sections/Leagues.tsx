@@ -1,13 +1,34 @@
-import { useEffect, useMemo, useState } from "react";
-import { Save, Trophy, Undo2 } from "lucide-react";
-import { Badge, Button, Card, CardHeader, CardSection, Checkbox, EmptyState, Field, Input, SearchInput, SegmentedControl, Select, StatusBadge, Switch, toast, Tooltip, type Status } from "@/design-system";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { CalendarRange, Flag, Save, Trophy, Undo2 } from "lucide-react";
+import {
+  Badge,
+  Button,
+  Card,
+  CardHeader,
+  CardSection,
+  Checkbox,
+  cx,
+  Dialog,
+  EmptyState,
+  Field,
+  Input,
+  SearchInput,
+  SegmentedControl,
+  Select,
+  StatusBadge,
+  Switch,
+  toast,
+  Tooltip,
+  type Status,
+} from "@/design-system";
 import { adminCall, adminGet, path, runAction, useAdminQuery } from "../api";
 import { hasPermission, useAdminConnection } from "../connection";
 import type { AdminSection } from "../sections";
-import { fmtAgo, fmtDate, fmtDateTime, fmtNumber, LoadError, LoadingRows, ReloadButton, SectionHeader } from "../ui";
+import { ActionButton, fmtAgo, fmtDate, fmtDateTime, fmtNumber, LoadError, LoadingRows, ReloadButton, SectionHeader } from "../ui";
 
 // «Лиги и цены»: какие лиги и как часто воркер опрашивает за ценами (PoE 1 и PoE 2), кластеры, вид лиги
-// PoE 2 и пороги агрегированной цены PoE 1. Изменения воркер подхватывает в течение минуты.
+// PoE 2 и пороги агрегированной цены PoE 1; показ лиги пользователям, её конец и период
+// (shared/docs/leagues-admin.md). Изменения воркер подхватывает в течение минуты.
 
 type Game = "poe1" | "poe2";
 type Source = "NINJA" | "WATCH" | "TFT" | "SCOUT";
@@ -15,8 +36,21 @@ type Kind = "PERMANENT" | "CHALLENGE" | "EVENT";
 type LastImport = { startedAt: string; status: "RUNNING" | "SUCCEEDED" | "FAILED"; linesTotal: number | null; linesMatched: number | null; error: string | null };
 type Tracking = { source: Source; enabled: boolean; intervalMinutes: number; lastImport: LastImport | null };
 type ExternalId = { source: string; externalId: string };
-type Poe1League = { id: string; name: string; kind: Kind; hardcore: boolean; startAt: string | null; endAt: string | null; externalIds: ExternalId[]; tracking: Tracking[]; craftTracking: boolean };
-type Poe2League = { id: string; name: string; kind: Kind; guessedKind: Kind; kindOverride: Kind | null; hardcore: boolean; endAt: string | null; externalIds: ExternalId[]; tracking: Tracking[] };
+/**
+ * Показ и даты лиги (shared/docs/leagues-admin.md): `startAt`/`endAt` — действующие, как у
+ * пользователей (источника, иначе админа); `source*` — от синхронизации, `manual*` — админа.
+ */
+type LeagueDates = {
+  hidden: boolean;
+  startAt: string | null;
+  endAt: string | null;
+  sourceStartAt: string | null;
+  sourceEndAt: string | null;
+  manualStartAt: string | null;
+  manualEndAt: string | null;
+};
+type Poe1League = LeagueDates & { id: string; name: string; kind: Kind; hardcore: boolean; externalIds: ExternalId[]; tracking: Tracking[]; craftTracking: boolean };
+type Poe2League = LeagueDates & { id: string; name: string; kind: Kind; guessedKind: Kind; kindOverride: Kind | null; hardcore: boolean; externalIds: ExternalId[]; tracking: Tracking[] };
 type PriceSettings = { minListings: number; ninjaMaxAgeMinutes: number; watchMaxAgeMinutes: number; tftMaxAgeMinutes: number; updatedAt: string | null };
 
 const PERMISSION = "prices.manage";
@@ -32,9 +66,26 @@ const IMPORT_STATUS: Record<LastImport["status"], { status: Status; label: strin
 
 const isEnded = (endAt: string | null) => !!endAt && Date.parse(endAt) < Date.now();
 const bySource = (a: Tracking, b: Tracking) => SOURCE_ORDER.indexOf(a.source) - SOURCE_ORDER.indexOf(b.source);
-/** Сначала лиги, где цены уже собираются, дальше — в порядке api. */
-const trackedFirst = <T extends { tracking: Tracking[] }>(list: T[]) =>
-  list.map((l, i) => ({ l, i, on: l.tracking.some((t) => t.enabled) ? 0 : 1 })).sort((a, b) => a.on - b.on || a.i - b.i).map((x) => x.l);
+/** Сначала лиги, где цены уже собираются, скрытые — в конце, дальше — в порядке api. */
+const trackedFirst = <T extends { tracking: Tracking[]; hidden: boolean }>(list: T[]) =>
+  list
+    .map((l, i) => ({ l, i, rank: l.hidden ? 2 : l.tracking.some((t) => t.enabled) ? 0 : 1 }))
+    .sort((a, b) => a.rank - b.rank || a.i - b.i)
+    .map((x) => x.l);
+
+/** Значение input type="date" в местном времени. */
+const toDateInput = (iso: string | null) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+const fromDateInput = (value: string) => (value ? new Date(`${value}T00:00`).toISOString() : null);
+
+/** «с 14.11.2026 по 10.03.2027», пусто — дат нет. */
+function periodText(league: LeagueDates): string {
+  return [league.startAt && `с ${fmtDate(league.startAt)}`, league.endAt && `по ${fmtDate(league.endAt)}`].filter(Boolean).join(" ");
+}
 
 function useCanEdit() {
   return useAdminConnection((s) => hasPermission(s.connection, PERMISSION));
@@ -133,20 +184,18 @@ function Poe1Leagues() {
           <ul className="flex flex-col">
             {shown.map((league) => (
               <li key={league.id} className="flex flex-col gap-2 border-b border-border-subtle px-4 py-3 last:border-b-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-body font-semibold text-text-primary">{league.name}</span>
-                  <Badge tone="muted">{KIND_LABEL[league.kind]}</Badge>
-                  {league.hardcore && <Badge tone="muted">HC</Badge>}
-                  {isEnded(league.endAt) && <Badge tone="muted">закончилась</Badge>}
-                  <span className="text-caption text-text-secondary">
-                    {league.startAt && `с ${fmtDate(league.startAt)}`}
-                    {league.endAt && ` по ${fmtDate(league.endAt)}`}
-                  </span>
+                <LeagueHeader league={league} url={path("/v1/leagues", league.id)} switchesOff="все источники цен и кластеры" onChanged={reload}>
                   {league.tracking.length > 0 && <CraftSwitch league={league} onChanged={reload} />}
-                </div>
+                </LeagueHeader>
                 <ExternalIds ids={league.externalIds} />
                 {league.tracking.length ? (
-                  <TrackingRows leagueName={league.name} tracking={league.tracking} base={path("/v1/leagues", league.id, "tracking")} onChanged={reload} />
+                  <TrackingRows
+                    leagueName={league.name}
+                    tracking={league.tracking}
+                    base={path("/v1/leagues", league.id, "tracking")}
+                    hidden={league.hidden}
+                    onChanged={reload}
+                  />
                 ) : (
                   <p className="text-label text-text-secondary">Сайт торговли не знает эту лигу — цены не собираются.</p>
                 )}
@@ -195,15 +244,17 @@ function Poe2Leagues() {
           <ul className="flex flex-col">
             {shown.map((league) => (
               <li key={league.id} className="flex flex-col gap-2 border-b border-border-subtle px-4 py-3 last:border-b-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-body font-semibold text-text-primary">{league.name}</span>
-                  <Badge tone="muted">{KIND_LABEL[league.kind]}</Badge>
-                  {league.hardcore && <Badge tone="muted">HC</Badge>}
-                  <span className="text-caption text-text-secondary">{league.endAt ? `закончилась ${fmtDate(league.endAt)}` : "идёт"}</span>
+                <LeagueHeader league={league} url={path("/v1/poe2/leagues", league.id)} switchesOff="все источники цен" onChanged={reload}>
                   <KindSelect league={league} onChanged={reload} />
-                </div>
+                </LeagueHeader>
                 <ExternalIds ids={league.externalIds} />
-                <TrackingRows leagueName={league.name} tracking={league.tracking} base={path("/v1/poe2/leagues", league.id, "tracking")} onChanged={reload} />
+                <TrackingRows
+                  leagueName={league.name}
+                  tracking={league.tracking}
+                  base={path("/v1/poe2/leagues", league.id, "tracking")}
+                  hidden={league.hidden}
+                  onChanged={reload}
+                />
               </li>
             ))}
           </ul>
@@ -223,19 +274,184 @@ function ExternalIds({ ids }: { ids: ExternalId[] }) {
   );
 }
 
-function TrackingRows({ leagueName, tracking, base, onChanged }: { leagueName: string; tracking: Tracking[]; base: string; onChanged: () => void }) {
+/**
+ * Имя, вид, даты лиги и её переключатели: «Закончилась», «Период», «Показывать», плюс `children`
+ * (кластеры PoE1, вид PoE2). `switchesOff` — что выключает скрытие, для текста подтверждения.
+ */
+function LeagueHeader({
+  league,
+  url,
+  switchesOff,
+  onChanged,
+  children,
+}: {
+  league: LeagueDates & { name: string; kind: Kind; hardcore: boolean };
+  url: string;
+  switchesOff: string;
+  onChanged: () => void;
+  children?: ReactNode;
+}) {
+  const canEdit = useCanEdit();
+  const ended = isEnded(league.endAt);
+  const canEnd = !ended && league.kind !== "PERMANENT" && league.sourceEndAt === null;
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={cx("text-body font-semibold", league.hidden ? "text-text-secondary" : "text-text-primary")}>{league.name}</span>
+      <Badge tone="muted">{KIND_LABEL[league.kind]}</Badge>
+      {league.hardcore && <Badge tone="muted">HC</Badge>}
+      {ended && <Badge tone="muted">закончилась</Badge>}
+      {league.hidden && <Badge tone="muted">скрыта</Badge>}
+      <span className="text-caption text-text-secondary">{periodText(league)}</span>
+      <span className="ml-auto flex flex-wrap items-center gap-4">
+        {canEnd && (
+          <ActionButton
+            label="Закончилась"
+            icon={Flag}
+            variant="ghost"
+            disabled={!canEdit}
+            confirm={{
+              title: `Лига ${league.name} закончилась?`,
+              description: "Конец лиги — сейчас. Пользователи перестанут видеть её в выборе лиги, воркер перестанет с ней работать.",
+            }}
+            action={() => adminCall("PATCH", url, { body: { endAt: new Date().toISOString() } })}
+            success={`${league.name}: закончилась`}
+            onDone={onChanged}
+          />
+        )}
+        <PeriodButton league={league} url={url} onChanged={onChanged} />
+        {children}
+        <ShownSwitch league={league} url={url} switchesOff={switchesOff} onChanged={onChanged} />
+      </span>
+    </div>
+  );
+}
+
+/** «Показывать»: скрытая лига пропадает из выбора у пользователей; скрытие выключает её цены — с подтверждением. */
+function ShownSwitch({ league, url, switchesOff, onChanged }: { league: LeagueDates & { name: string }; url: string; switchesOff: string; onChanged: () => void }) {
+  const canEdit = useCanEdit();
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const save = async (hidden: boolean) => {
+    setBusy(true);
+    const ok = await runAction(() => adminCall("PATCH", url, { body: { hidden } }), `${league.name}: ${hidden ? "скрыта" : "показана"}`, toast);
+    setBusy(false);
+    setConfirming(false);
+    if (ok) onChanged();
+  };
+
+  return (
+    <>
+      <Switch
+        checked={!league.hidden}
+        onCheckedChange={(shown) => (shown ? void save(false) : setConfirming(true))}
+        disabled={!canEdit || busy}
+        label="Показывать"
+      />
+      <Dialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={`Скрыть лигу ${league.name}?`}
+        description={`Лига пропадёт из выбора лиги у пользователей, ${switchesOff} выключатся, воркер перестанет с ней работать. Когда лигу снова покажут, источники включают заново.`}
+        footer={
+          <>
+            <Button onClick={() => setConfirming(false)}>Отмена</Button>
+            <Button variant="danger-ghost" disabled={busy} onClick={() => void save(true)}>
+              Скрыть
+            </Button>
+          </>
+        }
+      />
+    </>
+  );
+}
+
+/** Период лиги: даты админа — только там, где их не дал источник. Пустое поле стирает дату админа. */
+function PeriodButton({ league, url, onChanged }: { league: LeagueDates & { name: string; kind: Kind }; url: string; onChanged: () => void }) {
+  const canEdit = useCanEdit();
+  const [open, setOpen] = useState(false);
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const startEditable = league.sourceStartAt === null;
+  const endEditable = league.sourceEndAt === null && league.kind !== "PERMANENT";
+  const startIso = startEditable ? fromDateInput(start) : league.sourceStartAt;
+  const endIso = endEditable ? fromDateInput(end) : league.sourceEndAt;
+  const invalid = !!startIso && !!endIso && Date.parse(endIso) <= Date.parse(startIso);
+
+  const openDialog = () => {
+    setStart(toDateInput(league.manualStartAt));
+    setEnd(toDateInput(league.manualEndAt));
+    setOpen(true);
+  };
+
+  const save = async () => {
+    const body: { startAt?: string | null; endAt?: string | null } = {};
+    if (startEditable && start !== toDateInput(league.manualStartAt)) body.startAt = fromDateInput(start);
+    if (endEditable && end !== toDateInput(league.manualEndAt)) body.endAt = fromDateInput(end);
+    if (!Object.keys(body).length) return setOpen(false);
+    setBusy(true);
+    const ok = await runAction(() => adminCall("PATCH", url, { body }), `${league.name}: период сохранён`, toast);
+    setBusy(false);
+    if (ok) {
+      setOpen(false);
+      onChanged();
+    }
+  };
+
+  const fromSource = (iso: string | null) => `от источника: ${fmtDate(iso)}`;
+
+  return (
+    <>
+      <Button variant="ghost" icon={CalendarRange} disabled={!canEdit} onClick={openDialog}>
+        Период
+      </Button>
+      <Dialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Период лиги ${league.name}`}
+        description="Даты, которых нет у источника. Пользователи видят дату источника, а если её нет — эту."
+        footer={
+          <>
+            <Button onClick={() => setOpen(false)}>Отмена</Button>
+            <Button variant="primary" icon={Save} disabled={busy || invalid} onClick={() => void save()}>
+              Сохранить
+            </Button>
+          </>
+        }
+      >
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Начало" hint={startEditable ? "Пусто — даты нет" : fromSource(league.sourceStartAt)}>
+            {(p) => <Input {...p} type="date" value={startEditable ? start : toDateInput(league.sourceStartAt)} disabled={!startEditable || busy} onChange={(e) => setStart(e.target.value)} />}
+          </Field>
+          <Field
+            label="Конец"
+            hint={league.kind === "PERMANENT" ? "Постоянная лига не заканчивается" : endEditable ? "Пусто — не закончилась" : fromSource(league.sourceEndAt)}
+            error={invalid ? "Конец должен быть позже начала" : undefined}
+          >
+            {(p) => <Input {...p} type="date" value={endEditable ? end : toDateInput(league.sourceEndAt)} disabled={!endEditable || busy} onChange={(e) => setEnd(e.target.value)} />}
+          </Field>
+        </div>
+      </Dialog>
+    </>
+  );
+}
+
+function TrackingRows({ leagueName, tracking, base, hidden, onChanged }: { leagueName: string; tracking: Tracking[]; base: string; hidden: boolean; onChanged: () => void }) {
   return (
     <div className="flex flex-col rounded-md border border-border-subtle bg-bg-app px-3 py-1">
+      {hidden && <p className="py-1.5 text-label text-text-secondary">Лига скрыта: цены не собираются. Чтобы включить источники, покажите её.</p>}
       {[...tracking].sort(bySource).map((t) => (
-        <TrackingRow key={t.source} tracking={t} url={path(base, t.source)} title={`${leagueName} · ${SOURCE_LABEL[t.source] ?? t.source}`} onChanged={onChanged} />
+        <TrackingRow key={t.source} tracking={t} url={path(base, t.source)} title={`${leagueName} · ${SOURCE_LABEL[t.source] ?? t.source}`} locked={hidden} onChanged={onChanged} />
       ))}
     </div>
   );
 }
 
 /** Источник цен лиги: включён ли и раз во сколько минут (5–1440); интервал сохраняется по Enter или уходу с поля. */
-function TrackingRow({ tracking, url, title, onChanged }: { tracking: Tracking; url: string; title: string; onChanged: () => void }) {
-  const canEdit = useCanEdit();
+function TrackingRow({ tracking, url, title, locked, onChanged }: { tracking: Tracking; url: string; title: string; locked: boolean; onChanged: () => void }) {
+  const canEdit = useCanEdit() && !locked;
   const [enabled, setEnabled] = useState(tracking.enabled);
   const [minutesText, setMinutesText] = useState(String(tracking.intervalMinutes));
   const [busy, setBusy] = useState(false);
@@ -343,7 +559,7 @@ function CraftSwitch({ league, onChanged }: { league: Poe1League; onChanged: () 
 
   return (
     <Tooltip content="Спрос с poe.ninja, цели крафта и их цены на трейде — до 80 поисков в час с сервера">
-      <span className="ml-auto">
+      <span>
         <Switch checked={enabled} onCheckedChange={(v) => void toggle(v)} disabled={!canEdit || busy} label="Кластеры" />
       </span>
     </Tooltip>
@@ -367,7 +583,7 @@ function KindSelect({ league, onChanged }: { league: Poe2League; onChanged: () =
     if (ok) onChanged();
   };
   return (
-    <span className="ml-auto flex items-center gap-2 text-label text-text-secondary">
+    <span className="flex items-center gap-2 text-label text-text-secondary">
       Вид
       <Select
         aria-label={`Вид лиги ${league.name}`}
@@ -481,6 +697,6 @@ export const section: AdminSection = {
   icon: Trophy,
   order: 50,
   permission: PERMISSION,
-  keywords: "лиги цены источники poe.ninja poe.watch poe2scout интервал кластеры пороги",
+  keywords: "лиги цены источники poe.ninja poe.watch poe2scout интервал кластеры пороги скрыть показывать период закончилась",
   component: LeaguesSection,
 };

@@ -16,14 +16,31 @@ const run = (minutes: number, status: Status, total: number | null, matched: num
 
 const tracking = (source: string, enabled: boolean, intervalMinutes: number, lastImport: ReturnType<typeof run> | null) => ({ source, enabled, intervalMinutes, lastImport });
 
+/** Даты от синхронизации; даты админа и скрытие меняет PATCH лиги. */
+const src = (sourceStartAt: string | null, sourceEndAt: string | null) => ({
+  hidden: false,
+  sourceStartAt,
+  sourceEndAt,
+  manualStartAt: null as string | null,
+  manualEndAt: null as string | null,
+});
+
+type DemoDates = ReturnType<typeof src> & { kind: string };
+
+/** Как api-admin: действующие даты — источника, иначе админа. */
+const withEffective = <T extends DemoDates>(league: T) => ({
+  ...league,
+  startAt: league.sourceStartAt ?? league.manualStartAt,
+  endAt: league.sourceEndAt ?? (league.kind === "PERMANENT" ? null : league.manualEndAt),
+});
+
 const poe1 = [
   {
     id: "Keepers",
     name: "Keepers",
     kind: "CHALLENGE",
     hardcore: false,
-    startAt: day("2026-10-31"),
-    endAt: null,
+    ...src(day("2026-10-31"), null),
     externalIds: [
       { source: "TRADE", externalId: "Keepers" },
       { source: "NINJA", externalId: "Keepers" },
@@ -41,8 +58,7 @@ const poe1 = [
     name: "Hardcore Keepers",
     kind: "CHALLENGE",
     hardcore: true,
-    startAt: day("2026-10-31"),
-    endAt: null,
+    ...src(day("2026-10-31"), null),
     externalIds: [
       { source: "TRADE", externalId: "Hardcore Keepers" },
       { source: "NINJA", externalId: "Keepershc" },
@@ -55,8 +71,7 @@ const poe1 = [
     name: "Standard",
     kind: "PERMANENT",
     hardcore: false,
-    startAt: day("2013-01-23"),
-    endAt: null,
+    ...src(day("2013-01-23"), null),
     externalIds: [
       { source: "TRADE", externalId: "Standard" },
       { source: "NINJA", externalId: "Standard" },
@@ -69,8 +84,7 @@ const poe1 = [
     name: "Hardcore",
     kind: "PERMANENT",
     hardcore: true,
-    startAt: day("2013-01-23"),
-    endAt: null,
+    ...src(day("2013-01-23"), null),
     externalIds: [{ source: "TRADE", externalId: "Hardcore" }],
     tracking: [tracking("NINJA", false, 180, null), tracking("WATCH", false, 180, null), tracking("TFT", false, 180, null)],
     craftTracking: false,
@@ -80,8 +94,8 @@ const poe1 = [
     name: "SSF Keepers",
     kind: "CHALLENGE",
     hardcore: false,
-    startAt: day("2026-10-31"),
-    endAt: null,
+    ...src(day("2026-10-31"), null),
+    hidden: true,
     externalIds: [],
     tracking: [],
     craftTracking: false,
@@ -91,8 +105,7 @@ const poe1 = [
     name: "Mercenaries",
     kind: "CHALLENGE",
     hardcore: false,
-    startAt: day("2026-06-13"),
-    endAt: day("2026-10-27"),
+    ...src(day("2026-06-13"), day("2026-10-27")),
     externalIds: [{ source: "NINJA", externalId: "Mercenaries" }],
     tracking: [],
     craftTracking: false,
@@ -107,7 +120,7 @@ const poe2 = [
     guessedKind: "CHALLENGE",
     kindOverride: null,
     hardcore: false,
-    endAt: null,
+    ...src(null, null),
     externalIds: [
       { source: "NINJA", externalId: "Dawn of the Hunt" },
       { source: "SCOUT", externalId: "Dawn of the Hunt" },
@@ -125,7 +138,7 @@ const poe2 = [
     guessedKind: "CHALLENGE",
     kindOverride: null,
     hardcore: true,
-    endAt: null,
+    ...src(null, null),
     externalIds: [{ source: "NINJA", externalId: "HC Dawn of the Hunt" }],
     tracking: [tracking("NINJA", false, 30, null), tracking("SCOUT", false, 30, null), tracking("WATCH", false, 30, null)],
   },
@@ -136,7 +149,7 @@ const poe2 = [
     guessedKind: "CHALLENGE",
     kindOverride: "EVENT",
     hardcore: false,
-    endAt: null,
+    ...src(null, null),
     externalIds: [{ source: "NINJA", externalId: "Rise of the Abyssal Race" }],
     tracking: [
       tracking("NINJA", true, 60, run(48, "FAILED", null, null, "poe.ninja: 503 Service Unavailable")),
@@ -151,7 +164,7 @@ const poe2 = [
     guessedKind: "PERMANENT",
     kindOverride: null,
     hardcore: false,
-    endAt: null,
+    ...src(null, null),
     externalIds: [{ source: "NINJA", externalId: "Standard" }],
     tracking: [tracking("NINJA", false, 30, null), tracking("SCOUT", false, 30, null), tracking("WATCH", false, 30, null)],
   },
@@ -162,7 +175,7 @@ const poe2 = [
     guessedKind: "CHALLENGE",
     kindOverride: null,
     hardcore: false,
-    endAt: day("2026-08-29"),
+    ...src(null, day("2026-08-29")),
     externalIds: [{ source: "NINJA", externalId: "Fate of the Vaal" }],
     tracking: [tracking("NINJA", false, 30, run(140_000, "SUCCEEDED", 3_950, 3_870)), tracking("SCOUT", false, 30, null), tracking("WATCH", false, 30, null)],
   },
@@ -183,8 +196,28 @@ function patchTracking(list: { id: string; tracking: { source: string; enabled: 
   return { leagueId, source: t.source, enabled: t.enabled, intervalMinutes: t.intervalMinutes };
 }
 
+/** PATCH лиги: скрытие выключает все источники (и кластеры PoE1), даты — только пустые у источника. */
+function patchSettings(list: (DemoDates & { id: string; tracking: { enabled: boolean }[]; craftTracking?: boolean })[], m: RegExpMatchArray, options: { body?: unknown }) {
+  const leagueId = decodeURIComponent(m[1]);
+  const league = list.find((l) => l.id === leagueId);
+  if (!league) return null;
+  const b = body(options);
+  if (typeof b.hidden === "boolean") {
+    league.hidden = b.hidden;
+    if (b.hidden) {
+      for (const t of league.tracking) t.enabled = false;
+      if (league.craftTracking !== undefined) league.craftTracking = false;
+    }
+  }
+  if ("startAt" in b && league.sourceStartAt === null) league.manualStartAt = (b.startAt as string | null) ?? null;
+  if ("endAt" in b && league.sourceEndAt === null) league.manualEndAt = (b.endAt as string | null) ?? null;
+  return { leagueId, hidden: league.hidden, startAt: league.manualStartAt, endAt: league.manualEndAt };
+}
+
 export const routes: DemoRoute[] = [
-  { method: "GET", path: /^\/v1\/leagues$/, reply: () => clone(poe1) },
+  { method: "GET", path: /^\/v1\/leagues$/, reply: () => clone(poe1.map(withEffective)) },
+  { method: "PATCH", path: /^\/v1\/leagues\/([^/]+)$/, reply: (m, o) => patchSettings(poe1, m, o) },
+  { method: "PATCH", path: /^\/v1\/poe2\/leagues\/([^/]+)$/, reply: (m, o) => patchSettings(poe2, m, o) },
   { method: "PATCH", path: /^\/v1\/leagues\/([^/]+)\/tracking\/([^/]+)$/, reply: (m, o) => patchTracking(poe1, m, o) },
   {
     method: "PUT",
@@ -195,7 +228,7 @@ export const routes: DemoRoute[] = [
       return { leagueId: league?.id, enabled: league?.craftTracking };
     },
   },
-  { method: "GET", path: /^\/v1\/poe2\/leagues$/, reply: () => clone(poe2) },
+  { method: "GET", path: /^\/v1\/poe2\/leagues$/, reply: () => clone(poe2.map(withEffective)) },
   { method: "PATCH", path: /^\/v1\/poe2\/leagues\/([^/]+)\/tracking\/([^/]+)$/, reply: (m, o) => patchTracking(poe2, m, o) },
   {
     method: "PUT",
@@ -206,8 +239,11 @@ export const routes: DemoRoute[] = [
       const kindOverride = (body(o).kindOverride ?? null) as string | null;
       league.kindOverride = kindOverride;
       league.kind = kindOverride ?? league.guessedKind;
-      if (league.kind === "PERMANENT") league.endAt = null;
-      return clone(league);
+      if (league.kind === "PERMANENT") {
+        league.sourceEndAt = null;
+        league.manualEndAt = null;
+      }
+      return clone(withEffective(league));
     },
   },
   { method: "GET", path: /^\/v1\/price-settings$/, reply: () => ({ ...settings }) },
