@@ -48,6 +48,14 @@ if (import.meta.env.DEV) {
     const tab = q.get("tab");
     useBossesView.getState().set({ ...(tab === "journal" || tab === "calculator" ? { tab } : {}), ...(q.has("profile") ? { logProfile: q.get("profile") === "log" } : {}) });
   }
+  // demo=profile — «Профиль» вошедшего, demo=profile-guest — гостя, demo=profile-signin — ждём вход (без ядра).
+  const profileDemo = { profile: "signedIn", "profile-guest": "guest", "profile-signin": "signingIn" } as const;
+  const profileKind = profileDemo[q.get("demo") as keyof typeof profileDemo];
+  if (profileKind) {
+    const { installProfileDemo } = await import("./modules/profile/demo");
+    installProfileDemo(profileKind);
+    if (!module) s.openModule("profile");
+  }
   // demo=stash — «Тайник» с демо-снапшотами (в tauri dev — настоящие цены и иконки), demo=stash-login — вход.
   if (q.get("demo") === "stash" || q.get("demo") === "stash-login") {
     const [{ useStash }, { stashDemo }] = await Promise.all([import("./modules/stash/stash"), import("./modules/stash/demo")]);

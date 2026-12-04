@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { ChevronsLeft, ChevronsRight, type LucideIcon } from "lucide-react";
 import { cx } from "../lib/cx";
 import { Tooltip } from "../components/Tooltip";
@@ -22,6 +22,8 @@ export type SidebarProps = {
   groups: NavGroup[];
   /** Пункты внизу (например, «Настройки»). */
   footerItems?: NavItem[];
+  /** Кнопка аккаунта — над пунктами внизу. */
+  account?: ReactNode;
   activeId: string;
   onSelect: (id: string) => void;
   collapsed: boolean;
@@ -32,7 +34,7 @@ export type SidebarProps = {
  * Боковая навигация (components.md, п. 18): 256 px, сворачивается до 64 (только иконки, подпись в подсказке).
  * Группы можно свернуть кликом по заголовку — так навигация выдерживает 10–15 модулей без прокрутки.
  */
-export function Sidebar({ groups, footerItems = [], activeId, onSelect, collapsed, onCollapsedChange }: SidebarProps) {
+export function Sidebar({ groups, footerItems = [], account, activeId, onSelect, collapsed, onCollapsedChange }: SidebarProps) {
   const [closedGroups, setClosedGroups] = useState<Record<string, boolean>>({});
   const ToggleIcon = collapsed ? ChevronsRight : ChevronsLeft;
   const toggleLabel = collapsed ? "Развернуть панель" : "Свернуть панель";
@@ -46,7 +48,8 @@ export function Sidebar({ groups, footerItems = [], activeId, onSelect, collapse
         collapsed ? "w-sidebar-width-collapsed" : "w-sidebar-width",
       )}
     >
-      <div className={cx("flex min-h-0 flex-1 flex-col overflow-hidden", collapsed ? "gap-1.5" : "gap-3.5")}>
+      {/* Модули не поместились (низкое окно) — список прокручивается, низ панели остаётся на месте. */}
+      <div className={cx("flex min-h-0 flex-1 flex-col overflow-x-hidden overflow-y-auto [scrollbar-width:thin]", collapsed ? "gap-1.5" : "gap-3.5")}>
         {groups.map((group) => {
           const open = collapsed || !closedGroups[group.id];
           return (
@@ -69,6 +72,7 @@ export function Sidebar({ groups, footerItems = [], activeId, onSelect, collapse
         })}
       </div>
       <div className="flex shrink-0 flex-col gap-0.5 border-t border-border-subtle pt-2">
+        {account}
         {footerItems.map((item) => (
           <NavButton key={item.id} item={item} active={item.id === activeId} collapsed={collapsed} onSelect={onSelect} />
         ))}

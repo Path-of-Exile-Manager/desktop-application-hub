@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Archive, BarChart3, Bookmark, Castle, Dices, Eye, Funnel, Gem, History, House, LayoutGrid, Library, Pin, Regex, Settings, Skull, Tag, Wrench, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, Bookmark, Castle, Dices, Eye, Funnel, Gem, History, House, LayoutGrid, Library, Pin, Regex, Settings, Skull, Tag, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import type { NavGroup } from "@/design-system";
 import { PriceCheckPage } from "@/modules/price-check/PriceCheckPage";
 import { AncientOrbPage } from "@/modules/ancient-orb/AncientOrbPage";
@@ -18,6 +18,7 @@ import { SettingsPage } from "@/modules/settings/SettingsPage";
 import { HideoutsPage } from "@/modules/hideouts/HideoutsPage";
 import { LootFilterPage } from "@/modules/loot-filter/LootFilterPage";
 import { DeveloperPage } from "@/modules/developer/DeveloperPage";
+import { ProfilePage } from "@/modules/profile/ProfilePage";
 import { ShowcasePage } from "@/showcase/ShowcasePage";
 import type { Game } from "@/generated/Game";
 import { useCurrentGame } from "./current-game";
@@ -33,8 +34,11 @@ export type ModuleDef = {
   /** Подпись в навигации ≤ 22 символов. */
   label: string;
   icon: LucideIcon;
-  /** Группа навигации; `footer` — внизу сайдбара; `dev` — только при включённом режиме разработчика. */
-  group: "check" | "builds" | "craft" | "farm" | "data" | "dev" | "footer";
+  /**
+   * Группа навигации; `footer` — внизу сайдбара; `dev` — только при включённом режиме разработчика;
+   * `account` — не в навигации: открывается кнопкой аккаунта внизу сайдбара и из палитры.
+   */
+  group: "check" | "builds" | "craft" | "farm" | "data" | "dev" | "footer" | "account";
   component: ComponentType;
   /** Можно ли передать в модуль текущий предмет. */
   acceptsItem?: boolean;
@@ -202,7 +206,20 @@ const SETTINGS: ModuleDef = {
   games: BOTH_GAMES,
 };
 
-const GROUP_LABELS: Record<Exclude<ModuleDef["group"], "footer">, string> = {
+export const PROFILE_MODULE_ID = "profile";
+
+/** Профиль: кнопка аккаунта внизу сайдбара, над «Настройками» (shared/docs/profile.md). */
+const PROFILE: ModuleDef = {
+  id: PROFILE_MODULE_ID,
+  label: "Профиль",
+  icon: UserRound,
+  group: "account",
+  component: ProfilePage,
+  keywords: "аккаунт вход discord выйти устройства синхронизация вклад уровень",
+  games: BOTH_GAMES,
+};
+
+const GROUP_LABELS: Record<Exclude<ModuleDef["group"], "footer" | "account">, string> = {
   check: "Проверка",
   builds: "Билды",
   craft: "Крафт",
@@ -222,7 +239,7 @@ export type ModuleSet = {
 };
 
 function buildModuleSet(developerMode: boolean, game: Game): ModuleSet {
-  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, HIDEOUTS, LOOT_FILTER, ...(developerMode ? DEV_MODULES : []), SETTINGS].filter(
+  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, HIDEOUTS, LOOT_FILTER, ...(developerMode ? DEV_MODULES : []), PROFILE, SETTINGS].filter(
     (m) => (m.games ?? ["poe1"]).includes(game),
   );
   return {

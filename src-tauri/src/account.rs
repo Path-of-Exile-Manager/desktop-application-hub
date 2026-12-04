@@ -81,6 +81,33 @@ pub struct AccountProfile {
     pub display_name: String,
     pub avatar_url: Option<String>,
     pub created_at: String,
+    /// `USER`, `TRUSTED`, `ADMIN`, `OWNER`; старый сервер роль не отдаёт.
+    #[serde(default)]
+    pub role: Option<String>,
+    /// Права роли (`builds.track`, …).
+    #[serde(default)]
+    pub permissions: Vec<String>,
+}
+
+/// Вклад в пул поисков (`GET /v1/market/contribution`, `shared/docs/profile.md`, раздел 4).
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PoolContribution {
+    /// `USER` — вклад аккаунта, `DEVICE` — этого компьютера без входа.
+    pub scope: String,
+    pub total: u32,
+    /// За последние 7 дней.
+    pub week: u32,
+    /// 1–12.
+    pub level: u32,
+    /// Порог текущего уровня.
+    pub level_from: u32,
+    /// Порог следующего; на последнем уровне — `null`.
+    pub next_level_at: Option<u32>,
+    /// «Топ-N %» за 30 дней; `null` — места нет (без входа, мало участников, нет вклада).
+    pub percentile: Option<f64>,
+    pub ranked_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, TS)]
@@ -646,6 +673,14 @@ pub async fn account_export(app: AppHandle) -> Result<String, String> {
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Вклад в пул поисков: вошедший — аккаунта, иначе этого компьютера (по `X-Device-Id`).
+#[tauri::command]
+pub async fn account_contribution(app: AppHandle) -> Result<PoolContribution, String> {
+    tauri::async_runtime::spawn_blocking(move || send_optionally_signed_in_raw(&app, || Call::get("/v1/market/contribution")).map_err(|e| e.message()))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Удалить аккаунт на сервере (сразу и навсегда) и выйти здесь.

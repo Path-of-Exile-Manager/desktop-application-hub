@@ -143,6 +143,7 @@ pub fn run() {
             account::account_revoke_device,
             account::account_export,
             account::account_delete,
+            account::account_contribution,
             sync::sync_status,
             sync::sync_now,
             sync::sync_resolve,

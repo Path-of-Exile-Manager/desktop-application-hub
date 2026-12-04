@@ -2,7 +2,6 @@ import { Card, CardHeader, CardSection, Checkbox, Field, HotkeyInput, Page, PRIC
 import { usePriceMode } from "@/app/price-mode";
 import { useShell } from "@/app/store";
 import { setHotkeyRecording, useHotkeyProblems } from "@/app/hotkeys";
-import { AccountCard } from "./AccountCard";
 import { ChatCommandsCard } from "./ChatCommandsCard";
 import { HoldClickCard, HoldClickHotkeyField } from "./HoldClickCard";
 import { MarketCard } from "./MarketCard";
@@ -63,7 +62,6 @@ export function SettingsPage() {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <AccountCard />
           <MarketCard />
           <FarmLogCard />
 
