@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { Archive, BarChart3, Bookmark, Castle, Dices, Eye, Funnel, Gem, History, House, LayoutGrid, Library, Pin, Regex, Settings, Skull, Tag, UserRound, Wrench, type LucideIcon } from "lucide-react";
+import { Archive, BarChart3, Bookmark, Castle, Dices, Eye, Funnel, Gem, History, House, LayoutGrid, Library, Pin, Regex, Settings, ShieldCheck, Skull, Tag, UserRound, Wrench, type LucideIcon } from "lucide-react";
 import type { NavGroup } from "@/design-system";
 import { PriceCheckPage } from "@/modules/price-check/PriceCheckPage";
 import { AncientOrbPage } from "@/modules/ancient-orb/AncientOrbPage";
@@ -19,6 +19,8 @@ import { HideoutsPage } from "@/modules/hideouts/HideoutsPage";
 import { LootFilterPage } from "@/modules/loot-filter/LootFilterPage";
 import { DeveloperPage } from "@/modules/developer/DeveloperPage";
 import { ProfilePage } from "@/modules/profile/ProfilePage";
+import { AdminPage } from "@/modules/admin/AdminPage";
+import { useAdminAccess } from "@/modules/admin/store";
 import { ShowcasePage } from "@/showcase/ShowcasePage";
 import type { Game } from "@/generated/Game";
 import { useCurrentGame } from "./current-game";
@@ -36,9 +38,10 @@ export type ModuleDef = {
   icon: LucideIcon;
   /**
    * Группа навигации; `footer` — внизу сайдбара; `dev` — только при включённом режиме разработчика;
-   * `account` — не в навигации: открывается кнопкой аккаунта внизу сайдбара и из палитры.
+   * `account` — не в навигации: открывается кнопкой аккаунта внизу сайдбара и из палитры;
+   * `admin` — внизу сайдбара над кнопкой аккаунта, только у кого есть право на админку.
    */
-  group: "check" | "builds" | "craft" | "farm" | "data" | "dev" | "footer" | "account";
+  group: "check" | "builds" | "craft" | "farm" | "data" | "dev" | "footer" | "account" | "admin";
   component: ComponentType;
   /** Можно ли передать в модуль текущий предмет. */
   acceptsItem?: boolean;
@@ -219,7 +222,20 @@ const PROFILE: ModuleDef = {
   games: BOTH_GAMES,
 };
 
-const GROUP_LABELS: Record<Exclude<ModuleDef["group"], "footer" | "account">, string> = {
+export const ADMIN_MODULE_ID = "admin";
+
+/** Админка: api-admin, который админ поднимает сам (shared/docs/admin-in-app.md). Видна по праву `admin.access`. */
+const ADMIN: ModuleDef = {
+  id: ADMIN_MODULE_ID,
+  label: "Админка",
+  icon: ShieldCheck,
+  group: "admin",
+  component: AdminPage,
+  keywords: "админ администратор api-admin пользователи роли релизы лиги цены задачи воркер модерация",
+  games: BOTH_GAMES,
+};
+
+const GROUP_LABELS: Record<Exclude<ModuleDef["group"], "footer" | "account" | "admin">, string> = {
   check: "Проверка",
   builds: "Билды",
   craft: "Крафт",
@@ -234,31 +250,51 @@ export type ModuleSet = {
   modules: ModuleDef[];
   navGroups: NavGroup[];
   navFooter: ReturnType<typeof toNav>[];
+  /** Над кнопкой аккаунта внизу сайдбара: «Админка». */
+  navFooterTop: ReturnType<typeof toNav>[];
   /** Модуль по id; скрытый, неизвестный или другой игры — первый (в PoE1 — Price check). */
   find: (id: string) => ModuleDef;
 };
 
-function buildModuleSet(developerMode: boolean, game: Game): ModuleSet {
-  const modules = [PRICE_CHECK, WATCHLIST, ECONOMY, STASH, POB_BUILDS, ANCIENT_ORB, MAP_REGEX, CLUSTERS, KINGSMARCH, BOSSES, ...TRADE_DATA, HIDEOUTS, LOOT_FILTER, ...(developerMode ? DEV_MODULES : []), PROFILE, SETTINGS].filter(
-    (m) => (m.games ?? ["poe1"]).includes(game),
-  );
+function buildModuleSet(developerMode: boolean, game: Game, admin: boolean): ModuleSet {
+  const modules = [
+    PRICE_CHECK,
+    WATCHLIST,
+    ECONOMY,
+    STASH,
+    POB_BUILDS,
+    ANCIENT_ORB,
+    MAP_REGEX,
+    CLUSTERS,
+    KINGSMARCH,
+    BOSSES,
+    ...TRADE_DATA,
+    HIDEOUTS,
+    LOOT_FILTER,
+    ...(developerMode ? DEV_MODULES : []),
+    ...(admin ? [ADMIN] : []),
+    PROFILE,
+    SETTINGS,
+  ].filter((m) => (m.games ?? ["poe1"]).includes(game));
   return {
     modules,
     navGroups: (Object.keys(GROUP_LABELS) as (keyof typeof GROUP_LABELS)[])
       .map((g) => ({ id: g, label: GROUP_LABELS[g], items: modules.filter((m) => m.group === g).map(toNav) }))
       .filter((g) => g.items.length > 0),
     navFooter: modules.filter((m) => m.group === "footer").map(toNav),
+    navFooterTop: modules.filter((m) => m.group === "admin").map(toNav),
     find: (id) => modules.find((m) => m.id === id) ?? modules[0],
   };
 }
 
-const SETS = {
-  off: { poe1: buildModuleSet(false, "poe1"), poe2: buildModuleSet(false, "poe2") },
-  on: { poe1: buildModuleSet(true, "poe1"), poe2: buildModuleSet(true, "poe2") },
-};
+/** Все сочетания заранее: селектор возвращает один и тот же объект (zustand не зациклит рендер). */
+const SETS: Record<string, ModuleSet> = {};
+for (const dev of [false, true])
+  for (const admin of [false, true]) for (const game of ["poe1", "poe2"] as const) SETS[`${dev}|${admin}|${game}`] = buildModuleSet(dev, game, admin);
 
-/** Модули с учётом режима разработчика и текущей игры: переключатели сразу меняют навигацию. */
+/** Модули с учётом режима разработчика, права на админку и текущей игры: переключатели сразу меняют навигацию. */
 export function useModules(): ModuleSet {
   const game = useCurrentGame();
-  return useShell((s) => (s.developerMode ? SETS.on : SETS.off)[game]);
+  const admin = useAdminAccess((a) => a.allowed);
+  return useShell((s) => SETS[`${s.developerMode}|${admin}|${game}`]);
 }

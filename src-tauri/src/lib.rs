@@ -6,6 +6,7 @@ use ts_rs::TS;
 use uuid::Uuid;
 
 mod account;
+mod admin;
 mod api;
 mod appraise;
 mod capture;
@@ -127,6 +128,7 @@ pub fn run() {
             poe2::planner::start(app.handle(), &app.state::<paths::AppPaths>());
             market::start(app.handle());
             updater::start(app.handle(), &app_root);
+            app.manage(admin::AdminService::default());
             app.manage(appraise::LastAppraisal::default());
             app.manage(poe2::appraise::LastPoe2Appraisal::default());
             capture::start(app.handle());
@@ -156,6 +158,9 @@ pub fn run() {
             account::account_export,
             account::account_delete,
             account::account_contribution,
+            admin::admin_request,
+            admin::admin_log,
+            admin::admin_log_clear,
             sync::sync_status,
             sync::sync_now,
             sync::sync_resolve,

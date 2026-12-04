@@ -20,8 +20,9 @@ import {
 import { PriceDisplay, PriceModePicker, usePriceMode, usePriceModeSync } from "@/app/price-mode";
 import { useEquippedWeaponSync } from "@/app/weapon";
 import { useShell } from "@/app/store";
-import { DEVELOPER_MODULE_ID, PROFILE_MODULE_ID, useModules } from "@/app/modules";
+import { ADMIN_MODULE_ID, DEVELOPER_MODULE_ID, PROFILE_MODULE_ID, useModules } from "@/app/modules";
 import { AccountNavButton } from "@/modules/profile/AccountNavButton";
+import { useAdminAccessSync } from "@/modules/admin/access";
 import { useWindowControls } from "@/app/window";
 import { gameStatusItem, useGameStatus, useGameStatusSync } from "@/app/game";
 import { serverStatusItem, useServerStatus, useServerStatusSync } from "@/app/server";
@@ -58,7 +59,7 @@ const SKIP_SPLASH = import.meta.env.DEV && new URLSearchParams(location.search).
 export default function App() {
   const s = useShell();
   const windowControls = useWindowControls();
-  const { modules, navGroups, navFooter, find } = useModules();
+  const { modules, navGroups, navFooter, navFooterTop, find } = useModules();
   const active = find(s.activeModule);
   const ActivePage = active.component;
   const startup = useStartup(SKIP_SPLASH);
@@ -80,6 +81,7 @@ export default function App() {
   useCaptureSync();
   useGameHotkeysSync();
   useAccountStatusSync();
+  useAdminAccessSync();
   useSyncStatusSync();
   useWatchlistSync();
   useUpdaterStatusSync();
@@ -97,7 +99,7 @@ export default function App() {
   // Справочник той игры, что выбрана в шапке: PoE2 без набора не должна закрывать модули PoE1 и наоборот.
   const dataset = useCurrentDatasetStatus();
   // Без справочника модули работать не могут; настройки, профиль и режим разработки — могут (там чинят адрес сервера).
-  const needConnection = dataset?.state === "missing" && active.id !== DEVELOPER_MODULE_ID && active.id !== "settings" && active.id !== PROFILE_MODULE_ID;
+  const needConnection = dataset?.state === "missing" && active.id !== DEVELOPER_MODULE_ID && active.id !== "settings" && active.id !== PROFILE_MODULE_ID && active.id !== ADMIN_MODULE_ID;
 
   useHotkey(s.hotkeys.palette.join("+"), () => s.setPaletteOpen(true), startup.phase === "done");
 
@@ -193,6 +195,7 @@ export default function App() {
           <Sidebar
             groups={navGroups}
             footerItems={navFooter}
+            footerTopItems={navFooterTop}
             account={<AccountNavButton collapsed={s.sidebarCollapsed} active={active.id === PROFILE_MODULE_ID} onOpen={() => s.openModule(PROFILE_MODULE_ID)} />}
             activeId={active.id}
             onSelect={s.openModule}

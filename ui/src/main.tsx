@@ -80,6 +80,12 @@ if (import.meta.env.DEV) {
       });
     }
   }
+  // demo=admin — «Админка» с демо-ответами api-admin (&section=jobs — сразу на разделе).
+  if (q.get("demo") === "admin") {
+    const { installAdminDemo } = await import("./modules/admin/demo");
+    installAdminDemo(q.get("section"));
+    if (!module) s.openModule("admin");
+  }
   // demo=stash — «Тайник» с демо-снапшотами (в tauri dev — настоящие цены и иконки), demo=stash-login — вход.
   if (q.get("demo") === "stash" || q.get("demo") === "stash-login") {
     const [{ useStash }, { stashDemo }] = await Promise.all([import("./modules/stash/stash"), import("./modules/stash/demo")]);

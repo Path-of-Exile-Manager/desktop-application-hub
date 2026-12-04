@@ -414,6 +414,19 @@ fn access_token(app: &AppHandle) -> Result<String, String> {
     }
 }
 
+/// Access-токен для запросов мимо api-hub (админка, `admin.rs`): действующий или обменянный.
+pub(crate) fn admin_access_token(app: &AppHandle) -> Result<String, String> {
+    access_token(app)
+}
+
+/// Токен, который отверг другой сервер (api-admin, 401), — обменять на новый, строго по одному.
+pub(crate) fn admin_refresh_token(app: &AppHandle, stale: &str) -> Result<String, String> {
+    refresh(app, Some(stale)).map_err(|e| match e {
+        RefreshError::SignedOut(message) => message,
+        RefreshError::Network => "нет связи с сервером".into(),
+    })
+}
+
 /// Почему запрос с входом не удался.
 pub(crate) enum SignedInError {
     /// Нет входа, вход больше не действует или нет связи для обмена токена — словами.
