@@ -21,7 +21,7 @@ export function installProfileDemo(kind: "signedIn" | "guest" | "signingIn") {
   useSync.setState({
     status: {
       state: kind === "signedIn" ? "idle" : "signedOut",
-      counts: { bookmarks: 42, history: 318, pins: 7, watchlist: 5, pobBuilds: 3, poe2Bookmarks: 4, poe2History: 26, poe2Pins: 1, poe2Watchlist: 2, poe2PobBuilds: 1 },
+      counts: { bookmarks: 42, history: 318, pins: 7, watchlist: 5, pobBuilds: 3, poe2Bookmarks: 4, poe2History: 26, poe2Pins: 1, poe2Watchlist: 2, poe2PobBuilds: 1, mapRegexPresets: 6, poe2MapRegexPresets: 2, bossKills: 57, poe2PlannerBuilds: 3 },
       pending: 0,
       rejected: [],
       revision: 120,

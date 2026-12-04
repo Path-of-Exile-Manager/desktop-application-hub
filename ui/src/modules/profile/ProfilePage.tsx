@@ -16,7 +16,10 @@ import {
   Pin,
   Puzzle,
   RefreshCw,
+  Regex,
+  Route,
   ShieldCheck,
+  Skull,
   Trash2,
   UserRound,
   type LucideIcon,
@@ -25,7 +28,7 @@ import { Badge, Banner, Button, Card, CardHeader, CardSection, cx, Dialog, Input
 import { cancelLogin, deleteAccount, exportAccount, logout, revokeDevice, startLogin, useAccount, type AccountStatus } from "@/app/account";
 import { resolveFirstSync, syncNow, useSync } from "@/app/sync";
 import { useShell } from "@/app/store";
-import { useCurrentGame } from "@/app/current-game";
+import { GAME_LABEL, useCurrentGame, type Game } from "@/app/current-game";
 import { useCurrentLeague } from "@/app/leagues";
 import { useBuildTracking } from "@/app/build-tracking";
 import { useDiscord } from "@/app/discord";
@@ -212,44 +215,75 @@ function FirstSyncBanner() {
   );
 }
 
-type Tile = { module: string; label: string; icon: LucideIcon; collection: { poe1: string; poe2: string } };
+/** Плитка «Моих данных»: всего по обеим играм и строка на каждую игру, где раздел есть. */
+type Tile = { module: string; label: string; icon: LucideIcon; parts: Partial<Record<Game, string>> };
 
 const TILES: Tile[] = [
-  { module: "bookmarks", label: "Закладки", icon: Bookmark, collection: { poe1: "bookmarks", poe2: "poe2Bookmarks" } },
-  { module: "history", label: "История", icon: History, collection: { poe1: "history", poe2: "poe2History" } },
-  { module: "pins", label: "Закреплённые", icon: Pin, collection: { poe1: "pins", poe2: "poe2Pins" } },
-  { module: "watchlist", label: "Watchlist", icon: Eye, collection: { poe1: "watchlist", poe2: "poe2Watchlist" } },
-  { module: "pob-builds", label: "Билды", icon: Library, collection: { poe1: "pobBuilds", poe2: "poe2PobBuilds" } },
+  { module: "bookmarks", label: "Закладки", icon: Bookmark, parts: { poe1: "bookmarks", poe2: "poe2Bookmarks" } },
+  { module: "history", label: "История", icon: History, parts: { poe1: "history", poe2: "poe2History" } },
+  { module: "pins", label: "Закреплённые", icon: Pin, parts: { poe1: "pins", poe2: "poe2Pins" } },
+  { module: "watchlist", label: "Watchlist", icon: Eye, parts: { poe1: "watchlist", poe2: "poe2Watchlist" } },
+  { module: "pob-builds", label: "Билды", icon: Library, parts: { poe1: "pobBuilds", poe2: "poe2PobBuilds" } },
+  { module: "map-regex", label: "Наборы RegEx", icon: Regex, parts: { poe1: "mapRegexPresets", poe2: "poe2MapRegexPresets" } },
+  { module: "bosses", label: "Убийства боссов", icon: Skull, parts: { poe1: "bossKills" } },
+  { module: "pob-builds", label: "Планировщик игры", icon: Route, parts: { poe2: "poe2PlannerBuilds" } },
 ];
 
+const GAMES: Game[] = ["poe1", "poe2"];
+
+/** Данные аккаунта сразу по обеим играм: переключать игру в шапке не нужно (решение пользователя 04.12.2026). */
 function MyDataCard() {
-  const game = useCurrentGame();
+  const currentGame = useCurrentGame();
   const counts = useSync((s) => s.status?.counts);
-  const tracked = useBuildTracking((t) => t.summaries[game]);
+  const trackedPoe1 = useBuildTracking((t) => t.summaries.poe1);
+  const trackedPoe2 = useBuildTracking((t) => t.summaries.poe2);
   const openModule = useShell((s) => s.openModule);
-  const trackedCount = tracked ? Object.keys(tracked).length : 0;
+  const setGame = useShell((s) => s.setGame);
+  const tracked: Record<Game, number> = { poe1: trackedPoe1 ? Object.keys(trackedPoe1).length : 0, poe2: trackedPoe2 ? Object.keys(trackedPoe2).length : 0 };
+
+  /** Открыть раздел в нужной игре: в текущей, если раздел в ней есть. */
+  const open = (module: string, game: Game) => {
+    if (game !== currentGame) setGame(game);
+    openModule(module);
+  };
 
   return (
     <Card>
-      <CardHeader title="Мои данные" aside={game === "poe2" ? "Path of Exile 2" : "Path of Exile"} />
-      <CardSection className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <CardHeader title="Мои данные" aside="Path of Exile 1 и 2" />
+      <CardSection className="grid grid-cols-2 gap-2 lg:grid-cols-4">
         {TILES.map((tile) => {
           const Icon = tile.icon;
-          const n = counts?.[tile.collection[game]];
+          const games = GAMES.filter((g) => tile.parts[g]);
+          const value = (g: Game) => counts?.[tile.parts[g] ?? ""];
+          const total = counts ? games.reduce((sum, g) => sum + (value(g) ?? 0), 0) : undefined;
+          const home = games.includes(currentGame) ? currentGame : games[0];
+          const trackedTotal = tile.module === "pob-builds" && tile.parts.poe1 ? tracked.poe1 + tracked.poe2 : 0;
           return (
-            <button
-              key={tile.module}
-              type="button"
-              onClick={() => openModule(tile.module)}
-              className="flex flex-col gap-1 rounded-md border border-border-subtle bg-bg-app px-3 py-2.5 text-left transition-colors hover:border-border-default hover:bg-bg-hover"
-            >
-              <span className="flex items-center gap-1.5 text-label text-text-secondary">
-                <Icon aria-hidden className="size-4 shrink-0 text-icon-default" />
-                {tile.label}
-              </span>
-              <span className="text-title font-semibold text-text-primary">{n === undefined ? "—" : count(n)}</span>
-              {tile.module === "pob-builds" && <span className="text-caption text-text-secondary">{trackedCount > 0 ? `отслеживается ${trackedCount}` : "\u00a0"}</span>}
-            </button>
+            <div key={tile.label} className="flex flex-col overflow-hidden rounded-md border border-border-subtle bg-bg-app transition-colors hover:border-border-default">
+              <button type="button" onClick={() => open(tile.module, home)} className="flex flex-col gap-1 px-3 pt-2.5 pb-1.5 text-left hover:bg-bg-hover">
+                <span className="flex items-center gap-1.5 text-label text-text-secondary">
+                  <Icon aria-hidden className="size-4 shrink-0 text-icon-default" />
+                  {tile.label}
+                </span>
+                <span className="flex items-baseline gap-2">
+                  <span className="text-title font-semibold text-text-primary">{total === undefined ? "—" : count(total)}</span>
+                  {trackedTotal > 0 && <span className="text-caption text-text-secondary">отслеживается {trackedTotal}</span>}
+                </span>
+              </button>
+              <div className="mt-auto flex border-t border-border-subtle">
+                {games.map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => open(tile.module, g)}
+                    className="flex flex-1 items-center justify-between gap-2 px-3 py-1.5 text-caption text-text-secondary transition-colors not-last:border-r not-last:border-border-subtle hover:bg-bg-hover hover:text-text-primary"
+                  >
+                    {GAME_LABEL[g]}
+                    <span className="text-text-primary">{value(g) === undefined ? "—" : count(value(g) ?? 0)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           );
         })}
       </CardSection>
@@ -398,35 +432,39 @@ function LevelsDialog({ open, onOpenChange, total, level, look }: { open: boolea
 }
 
 function PoeAccountCard() {
-  const game = useCurrentGame();
-  const league = useCurrentLeague(game);
+  const poe1League = useCurrentLeague("poe1");
+  const poe2League = useCurrentLeague("poe2");
   const stash = useStash((s) => s.status);
   const openModule = useShell((s) => s.openModule);
+  const setGame = useShell((s) => s.setGame);
+  // Тайник есть только в PoE 1.
+  const openStash = () => {
+    setGame("poe1");
+    openModule("stash");
+  };
 
   useEffect(() => {
-    if (!inTauri || useStash.getState().demo || game !== "poe1") return;
+    if (!inTauri || useStash.getState().demo) return;
     invoke<StashStatus>("stash_status").then((status) => useStash.setState({ status }), () => undefined);
-  }, [game]);
+  }, []);
 
   return (
     <Card>
       <CardHeader title="Аккаунт Path of Exile" />
       <CardSection className="flex flex-col gap-2">
-        <Fact label="Игра">{game === "poe2" ? "Path of Exile 2" : "Path of Exile"}</Fact>
-        <Fact label="Лига">{league?.name ?? "—"}</Fact>
-        {game === "poe1" && (
-          <Fact label="Тайник">
-            {stash?.connected && stash.account ? (
-              <button type="button" onClick={() => openModule("stash")} className="text-text-accent hover:underline">
-                {stash.account}
-              </button>
-            ) : (
-              <Button variant="ghost" icon={Archive} className="-my-1 h-7 text-label" onClick={() => openModule("stash")}>
-                Подключить тайник
-              </Button>
-            )}
-          </Fact>
-        )}
+        <Fact label="Лига PoE 1">{poe1League?.name ?? "—"}</Fact>
+        <Fact label="Лига PoE 2">{poe2League?.name ?? "—"}</Fact>
+        <Fact label="Тайник PoE 1">
+          {stash?.connected && stash.account ? (
+            <button type="button" onClick={openStash} className="text-text-accent hover:underline">
+              {stash.account}
+            </button>
+          ) : (
+            <Button variant="ghost" icon={Archive} className="-my-1 h-7 text-label" onClick={openStash}>
+              Подключить тайник
+            </Button>
+          )}
+        </Fact>
         <p className="text-caption text-text-secondary">Вход на сайт PoE (POESESSID) хранится только на этом компьютере и на наш сервер не отправляется.</p>
       </CardSection>
     </Card>
