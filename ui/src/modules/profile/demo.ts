@@ -2,7 +2,8 @@ import { useAccount } from "@/app/account";
 import { useSync } from "@/app/sync";
 import { useProfileData } from "./profile";
 
-// Только для разработки: «Профиль» без ядра (`?demo=profile`, `profile-guest`, `profile-signin`).
+// Только для разработки: «Профиль» без ядра (`?demo=profile`, `profile-guest`, `profile-signin`);
+// `&role=ADMIN|TRUSTED|USER` — другая роль вошедшего (по умолчанию OWNER).
 
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -32,7 +33,7 @@ export function installProfileDemo(kind: "signedIn" | "guest" | "signingIn") {
   });
   useProfileData.setState({
     demo: true,
-    profile: kind === "signedIn" ? { ...user, createdAt: "2026-11-12T10:00:00.000Z", role: "OWNER", permissions: ["builds.track"] } : null,
+    profile: kind === "signedIn" ? { ...user, createdAt: "2026-11-12T10:00:00.000Z", role: new URLSearchParams(location.search).get("role") ?? "OWNER", permissions: ["builds.track"] } : null,
     devices:
       kind === "signedIn"
         ? [

@@ -42,6 +42,18 @@
   --color-status-info-fg: var(--color-status-info-fg);
   --color-status-info-bg: var(--color-status-info-bg);
   --color-status-info-border: var(--color-status-info-border);
+  --color-role-owner-fg: var(--color-role-owner-fg);
+  --color-role-owner-bg: var(--color-role-owner-bg);
+  --color-role-owner-border: var(--color-role-owner-border);
+  --color-role-owner-glow: var(--color-role-owner-glow);
+  --color-role-admin-fg: var(--color-role-admin-fg);
+  --color-role-admin-bg: var(--color-role-admin-bg);
+  --color-role-admin-border: var(--color-role-admin-border);
+  --color-role-admin-glow: var(--color-role-admin-glow);
+  --color-role-trusted-fg: var(--color-role-trusted-fg);
+  --color-role-trusted-bg: var(--color-role-trusted-bg);
+  --color-role-trusted-border: var(--color-role-trusted-border);
+  --color-role-trusted-glow: var(--color-role-trusted-glow);
   --color-game-rarity-normal: var(--game-rarity-normal);
   --color-game-rarity-magic: var(--game-rarity-magic);
   --color-game-rarity-rare: var(--game-rarity-rare);

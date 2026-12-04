@@ -38,6 +38,7 @@ import { useDiscord } from "@/app/discord";
 import { inTauri } from "@/app/window";
 import { useStash, type StashStatus } from "@/modules/stash/stash";
 import { Avatar } from "./Avatar";
+import { RoleBadge } from "./RoleBadge";
 import { CONTRIBUTION_LEVELS, levelProgress, percentileStep, percentText, useLevelLooks, type LevelLook } from "./levels";
 import { count, dateTime, day, plural, reloadProfile, syncSummary, useProfileData } from "./profile";
 
@@ -79,8 +80,6 @@ function fail(title: string) {
   return (e: unknown) => toast({ status: "warning", title, description: String(e) });
 }
 
-const ROLE_LABEL: Record<string, string> = { ADMIN: "Админ", OWNER: "Владелец" };
-
 function SignedInHeader({ status }: { status: AccountStatus | null }) {
   const profile = useProfileData((p) => p.profile);
   const error = useProfileData((p) => p.error);
@@ -89,7 +88,6 @@ function SignedInHeader({ status }: { status: AccountStatus | null }) {
   const user = status?.user;
   const name = profile?.displayName ?? user?.displayName ?? "…";
   const summary = syncSummary(status, sync);
-  const role = profile?.role ? ROLE_LABEL[profile.role] : undefined;
 
   return (
     <Card>
@@ -98,7 +96,7 @@ function SignedInHeader({ status }: { status: AccountStatus | null }) {
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex min-w-0 items-center gap-2">
             <p className="truncate text-title font-semibold text-text-primary">{name}</p>
-            {role && <Badge className="border-icon-accent text-text-accent">{role}</Badge>}
+            <RoleBadge role={profile?.role} />
             {status?.offline && <StatusBadge status="warning">нет связи — данные из кэша</StatusBadge>}
           </div>
           <p className="text-label text-text-secondary">{profile ? `Discord · с нами с ${day(profile.createdAt)}` : "Discord"}</p>

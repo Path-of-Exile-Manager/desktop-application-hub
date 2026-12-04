@@ -85,6 +85,18 @@
   --color-status-info-fg: var(--primitive-color-neutral-10);
   --color-status-info-bg: rgba(168, 163, 166, 0.10);
   --color-status-info-border: rgba(168, 163, 166, 0.35);
+  --color-role-owner-fg: #ff4d5e;
+  --color-role-owner-bg: rgba(255, 77, 94, 0.16);
+  --color-role-owner-border: rgba(255, 77, 94, 0.6);
+  --color-role-owner-glow: rgba(255, 77, 94, 0.35);
+  --color-role-admin-fg: #ffc44d;
+  --color-role-admin-bg: rgba(255, 196, 77, 0.14);
+  --color-role-admin-border: rgba(255, 196, 77, 0.55);
+  --color-role-admin-glow: rgba(255, 196, 77, 0.3);
+  --color-role-trusted-fg: #b58cff;
+  --color-role-trusted-bg: rgba(181, 140, 255, 0.14);
+  --color-role-trusted-border: rgba(181, 140, 255, 0.55);
+  --color-role-trusted-glow: rgba(181, 140, 255, 0.3);
 
   /* game */
   --game-rarity-normal: #C8C8C8;
