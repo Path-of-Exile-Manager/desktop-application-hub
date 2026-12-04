@@ -9,7 +9,6 @@ import type { DatasetStatus } from "@/generated/DatasetStatus";
 import type { Game } from "@/generated/Game";
 import type { Poe2CatalogItem } from "@/generated/Poe2CatalogItem";
 import { useCurrentGame } from "./current-game";
-import { formatCheckedAt } from "./server";
 import { inTauri } from "./window";
 
 // Справочник предметов (набор данных). Загрузку, кэш и проверку ведёт ядро (src-tauri/src/dataset),
@@ -152,8 +151,10 @@ export function datasetStatusItem(s: DatasetStatus | null): StatusItem {
       Проверить сейчас
     </Button>
   );
+  // Подсказки — коротко и по-человечески (решение пользователя 04.12.2026); ошибки и время проверки —
+  // на странице «Режим разработки».
   if (!s || s.state === "loading")
-    return { ...base, status: "info", icon: BookOpen, label: "Загрузка справочника…", details: <Details title="Скачиваем справочник предметов" lines={["Первый запуск: это займёт несколько секунд."]} /> };
+    return { ...base, status: "info", icon: BookOpen, label: "Загрузка справочника…", details: <Details title="Скачиваем справочник предметов" lines={["Это займёт пару секунд."]} /> };
 
   if (s.state === "missing")
     return {
@@ -161,17 +162,17 @@ export function datasetStatusItem(s: DatasetStatus | null): StatusItem {
       status: "danger",
       icon: BookX,
       label: "Нет справочника",
-      details: <Details title="Справочник не скачан" lines={[s.error ?? "нет связи с сервером", `Проверено в ${formatCheckedAt(s.checkedAt)} · повтор каждую минуту`]} action={retry} />,
+      details: <Details title="Справочник не скачан" lines={["Нет связи с сервером — пробуем снова каждую минуту."]} action={retry} />,
     };
 
-  const counts = s.counts ? `${s.counts.items} предметов, ${s.counts.withIcon} с иконками` : "";
+  const items = s.counts ? `${s.counts.items.toLocaleString("ru-RU")} предметов` : null;
   if (s.error)
     return {
       ...base,
       status: "warning",
       icon: CloudOff,
       label: `Справочник · ${s.datasetId} · офлайн`,
-      details: <Details title="Работаем с сохранённым справочником" lines={[s.error, counts, `Проверено в ${formatCheckedAt(s.checkedAt)}`]} action={retry} />,
+      details: <Details title="Справочник из сохранённого" lines={["Сервер не отвечает, но всё работает."]} action={retry} />,
     };
 
   return {
@@ -179,7 +180,7 @@ export function datasetStatusItem(s: DatasetStatus | null): StatusItem {
     status: "success",
     icon: BookOpen,
     label: s.syncing ? `Справочник · ${s.datasetId} · проверка…` : `Справочник · ${s.datasetId}`,
-    details: <Details title={`Набор данных ${s.datasetId}`} lines={[counts, `Проверено в ${formatCheckedAt(s.checkedAt)}`]} action={retry} />,
+    details: <Details title="Справочник актуален" lines={items ? [`${items} с названиями и иконками.`] : []} />,
   };
 }
 

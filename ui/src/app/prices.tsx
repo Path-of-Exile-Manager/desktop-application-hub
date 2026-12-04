@@ -11,7 +11,6 @@ import type { PriceHistory } from "@/generated/PriceHistory";
 import type { PricesStatus } from "@/generated/PricesStatus";
 import { iconUrl, useDataset, usePoe2Dataset } from "./dataset";
 import { useCurrentLeague } from "./leagues";
-import { formatCheckedAt } from "./server";
 import { inTauri } from "./window";
 
 // Цены текущей лиги. Загрузку, кэш и индекс ведёт ядро (src-tauri/src/prices.rs), лигу ему сообщает
@@ -151,17 +150,19 @@ export function pricesStatusItem(s: PricesStatus | null): StatusItem | null {
     </Button>
   );
   if (s.state === "loading") return { ...base, status: "info", label: `Цены · ${s.league} · загрузка…` };
+  // Подсказки — коротко и по-человечески (решение пользователя 04.12.2026); число цен, ошибка и время
+  // проверки — на странице «Режим разработки».
   if (s.state === "missing")
-    return { ...base, status: "danger", label: `Нет цен · ${s.league}`, details: <Details title="Цены не загружены" lines={[s.error ?? "нет связи с сервером"]} action={retry} /> };
+    return { ...base, status: "danger", label: `Нет цен · ${s.league}`, details: <Details title="Цены не загружены" lines={["Нет связи с сервером."]} action={retry} /> };
 
   if (s.count === 0)
-    return { ...base, status: "warning", label: `Цены · ${s.league} · не собираются`, details: <Details title="По этой лиге цены не собираются" lines={["Выберите лигу с ценами в шапке."]} /> };
+    return { ...base, status: "warning", label: `Цены · ${s.league} · не собираются`, details: <Details title="Для этой лиги цен нет" lines={["Выберите в шапке другую лигу."]} /> };
 
   const age = formatAge(s.newestUpdate);
-  const rate = s.divineChaos ? `Divine = ${Math.round(s.divineChaos)} ${baseCurrencyOf(s.game)}` : "курс divine неизвестен";
-  const lines = [`${s.count.toLocaleString("ru-RU")} цен · обновлены ${age} назад`, rate, `Проверено в ${formatCheckedAt(s.checkedAt)}`];
-  if (s.error) return { ...base, status: "warning", label: `Цены · ${s.league} · офлайн`, details: <Details title="Цены из сохранённых" lines={[s.error, ...lines]} action={retry} /> };
+  const rate = s.divineChaos ? ` · 1 divine = ${Math.round(s.divineChaos)} ${baseCurrencyOf(s.game)}` : "";
+  if (s.error)
+    return { ...base, status: "warning", label: `Цены · ${s.league} · офлайн`, details: <Details title="Цены из сохранённых" lines={[`Сервер не отвечает. Цены — ${age} назад.`]} action={retry} /> };
   if (!isFresh(s.newestUpdate))
-    return { ...base, status: "warning", label: `Цены · ${s.league} · ${age} назад`, details: <Details title="Цены давно не обновлялись" lines={lines} action={retry} /> };
-  return { ...base, status: "success", label: `Цены · ${s.league}`, details: <Details title={`Цены лиги ${s.league}`} lines={lines} action={retry} /> };
+    return { ...base, status: "warning", label: `Цены · ${s.league} · ${age} назад`, details: <Details title="Цены устарели" lines={[`Последнее обновление — ${age} назад.`]} action={retry} /> };
+  return { ...base, status: "success", label: `Цены · ${s.league}`, details: <Details title={`Цены лиги ${s.league}`} lines={[`Обновлены ${age} назад${rate}`]} /> };
 }

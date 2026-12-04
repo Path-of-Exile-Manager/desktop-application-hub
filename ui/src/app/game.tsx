@@ -31,13 +31,6 @@ export type GameStatus = {
   appElevated: boolean;
 };
 
-export const MODE_LABEL: Record<WindowMode, string> = {
-  windowed: "Оконный",
-  borderless: "Оконный без рамки",
-  fullscreen: "Полноэкранный",
-  minimized: "Свёрнут",
-};
-
 /** Состояние для предпросмотра в браузере (`pnpm dev` без Tauri) и симуляции «игра найдена» — как в макетах. */
 const DEMO_STATUS: GameStatus = {
   state: "running",
@@ -118,18 +111,12 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
       status: "danger",
       icon: MonitorOff,
       label: "Игра не найдена",
-      details: (
-        <Details
-          title="Окно Path of Exile не найдено"
-          lines={["Запустите игру — приложение найдёт окно само.", "Пока игры нет, горячие клавиши не работают."]}
-        />
-      ),
+      // Подсказки — коротко и по-человечески (решение пользователя 04.12.2026); процесс, PID и размер окна —
+      // в «Сырых данных ядра» на странице «Режим разработки».
+      details: <Details title="Игра не запущена" lines={["Запустите Path of Exile — горячие клавиши заработают сами."]} />,
     };
 
   const w = s.window!;
-  const where = `${MODE_LABEL[w.mode]} · ${w.client.width}×${w.client.height}`;
-  const process = `${w.exe ?? "процесс"} · PID ${w.pid}`;
-
   const name = w.kind === "poe2" ? "Path of Exile 2" : "Path of Exile";
 
   if (inputBlocked(s))
@@ -138,16 +125,7 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
       status: "warning",
       icon: ShieldAlert,
       label: "Игра запущена от администратора",
-      details: (
-        <Details
-          title="Горячие клавиши не дойдут до игры"
-          lines={[
-            "Windows не пропускает клавиши из обычной программы в программу, запущенную от администратора.",
-            "Запустите игру без прав администратора или poe-manager — от имени администратора.",
-            process,
-          ]}
-        />
-      ),
+      details: <Details title="Горячие клавиши не дойдут до игры" lines={["Запустите игру как обычно — или poe-manager тоже от администратора."]} />,
     };
 
   if (w.mode === "fullscreen")
@@ -156,12 +134,7 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
       status: "warning",
       icon: Monitor,
       label: "Игра в полноэкранном режиме",
-      details: (
-        <Details
-          title="Оверлей не будет виден"
-          lines={["Поверх эксклюзивного полноэкранного режима окна не показываются.", "В настройках игры выберите Windowed Fullscreen (оконный без рамки).", process]}
-        />
-      ),
+      details: <Details title="Оверлей не будет виден" lines={["Включите в настройках игры режим Windowed Fullscreen."]} />,
     };
 
   const found = w.kind === "poe2" ? "PoE 2 найден" : "Игра найдена";
@@ -170,15 +143,6 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
     status: "success",
     icon: Monitor,
     label: w.mode === "minimized" ? `${found} · свёрнута` : found,
-    details: (
-      <Details
-        title="Окно игры найдено"
-        lines={[
-          `${name} · ${where}`,
-          process,
-          w.focused ? "Сейчас в фокусе" : "Сейчас в фоне",
-        ]}
-      />
-    ),
+    details: <Details title={`${name} запущена`} lines={[w.mode === "minimized" ? "Окно свёрнуто." : "Горячие клавиши готовы."]} />,
   };
 }

@@ -138,8 +138,10 @@ const retry = (
 /** Элемент строки статусов «Сервер». */
 export function serverStatusItem(s: ServerStatus | null): StatusItem {
   const base = { id: "server" };
+  // Подсказки — коротко и по-человечески (решение пользователя 04.12.2026): что происходит и что делать.
+  // Адрес, источник настройки и версия сервера — на странице «Режим разработки».
   if (!s || s.state === "checking")
-    return { ...base, status: "info", icon: Server, label: "Подключение к серверу…", details: s?.url ? <Details title="Проверяем связь" lines={[s.url]} /> : undefined };
+    return { ...base, status: "info", icon: Server, label: "Подключение к серверу…", details: <Details title="Подключаемся к серверу" lines={[]} /> };
 
   if (s.state === "unconfigured")
     return {
@@ -147,23 +149,16 @@ export function serverStatusItem(s: ServerStatus | null): StatusItem {
       status: "warning",
       icon: ServerOff,
       label: "Сервер не настроен",
-      details: <Details title="Адрес сервера не задан" lines={["Задайте API_URL в окружении или в .env.local, либо включите режим разработчика в Настройках и укажите адрес на странице «Режим разработки»."]} />,
+      details: <Details title="Адрес сервера не задан" lines={["Укажите его на странице «Режим разработки»."]} />,
     };
 
-  const source = s.source ? SOURCE_LABEL[s.source] : "";
   if (s.state === "offline")
     return {
       ...base,
       status: "danger",
       icon: ServerCrash,
       label: "Нет связи с сервером",
-      details: (
-        <Details
-          title="Сервер недоступен"
-          lines={[s.error ?? "неизвестная ошибка", `${s.url} · ${source}`, `Проверено в ${formatCheckedAt(s.checkedAt)} · повтор каждые 5 с`]}
-          action={retry}
-        />
-      ),
+      details: <Details title="Сервер не отвечает" lines={["Работаем с сохранёнными данными и пробуем снова каждые 5 секунд."]} action={retry} />,
     };
 
   return {
@@ -171,12 +166,6 @@ export function serverStatusItem(s: ServerStatus | null): StatusItem {
     status: "success",
     icon: Server,
     label: `Сервер · ${s.latencyMs} мс`,
-    details: (
-      <Details
-        title="Сервер на связи"
-        lines={[`${s.url} · ${source}`, `Версия: ${s.version ?? "не сообщает"} · ответ ${s.latencyMs} мс`, `Проверено в ${formatCheckedAt(s.checkedAt)}`]}
-        action={retry}
-      />
-    ),
+    details: <Details title="Связь с сервером в порядке" lines={[`Отвечает за ${s.latencyMs} мс.`]} />,
   };
 }

@@ -106,15 +106,9 @@ export function extensionStatusItem(s: ExtensionStatus): StatusItem {
       status: "success",
       icon: Plug,
       label: "Расширение подключено",
-      details: (
-        <Details
-          title="Расширение браузера на связи"
-          lines={[
-            [`${s.browser ?? "Браузер"} · версия ${s.version ?? "—"}`, since(s.lastSeenAt)].filter(Boolean).join(" · "),
-            s.clients > 1 ? `Профилей браузера на связи: ${s.clients}` : "",
-          ].filter(Boolean)}
-        />
-      ),
+      // Подсказки — коротко и по-человечески (решение пользователя 04.12.2026); версия расширения и состояние
+      // моста — на странице «Режим разработки».
+      details: <Details title="Расширение на связи" lines={[[s.browser ?? "Браузер", since(s.lastSeenAt)].filter(Boolean).join(" · ")]} />,
     };
 
   if (s.bridge.error)
@@ -123,7 +117,7 @@ export function extensionStatusItem(s: ExtensionStatus): StatusItem {
       status: "warning",
       icon: Unplug,
       label: "Связь с расширением недоступна",
-      details: <Details title="Мост для расширения не работает" lines={[s.bridge.error]} />,
+      details: <Details title="Не получается связаться с расширением" lines={["Перезапустите приложение. Не помогло — подробности в «Режиме разработки»."]} />,
     };
 
   return {
@@ -131,14 +125,6 @@ export function extensionStatusItem(s: ExtensionStatus): StatusItem {
     status: "info",
     icon: Unplug,
     label: "Расширение не подключено",
-    details: (
-      <Details
-        title="Расширение браузера не подключено"
-        lines={[
-          "Откройте pathofexile.com/trade в Chrome с установленным расширением poe-manager — связь появится сама.",
-          s.bridge.registered ? "Мост зарегистрирован в Chrome." : "Мост в Chrome ещё не зарегистрирован.",
-        ]}
-      />
-    ),
+    details: <Details title="Расширение не подключено" lines={["Откройте сайт торговли в Chrome с расширением poe-manager."]} />,
   };
 }
