@@ -19,6 +19,7 @@ import { pageLabel, type ShareAction } from "./share";
 import { ItemCard } from "./ItemCard";
 import { GemsTab } from "./GemsTab";
 import { TrackingBar } from "./TrackingBar";
+import { PlannerBar } from "./PlannerPanel";
 import { rowPrice, RowList } from "./StageRows";
 import type { SpecOverride } from "@/components/trade/spec";
 
@@ -179,6 +180,7 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
             </div>
           </Card>
           <TrackingBar record={record} build={build} stage={choice.item} onPrice={setTracked} />
+          {game === "poe2" && <PlannerBar record={record} />}
           {mismatch.length > 0 && (
             <Banner status="warning" title={`${mismatch.join(" и ").replace(/^./, (c) => c.toUpperCase())} — не по названию этапа`} className="shrink-0">
               Названия наборов в PoB не совпали с этапом — проверьте выбор.

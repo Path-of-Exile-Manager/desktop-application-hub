@@ -477,6 +477,11 @@ pub fn put_record(app: &AppHandle, collection: &str, record: Value) -> Result<Va
     sync_put(app.clone(), service, collection.to_owned(), record)
 }
 
+/// Live records of a collection, for the core's own readers.
+pub fn list_records(app: &AppHandle, collection: &str) -> Vec<Value> {
+    app.state::<SyncService>().store.lock().unwrap().list(collection).unwrap_or_default()
+}
+
 /// A live record of a collection by id.
 pub fn get_record(app: &AppHandle, collection: &str, id: &str) -> Option<Value> {
     app.state::<SyncService>().store.lock().unwrap().get(collection, id)

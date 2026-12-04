@@ -30,7 +30,8 @@ export type SyncCollection =
   | "poe2Pins"
   | "poe2MapRegexPresets"
   | "poe2PobBuilds"
-  | "poe2PobBuildGroups";
+  | "poe2PobBuildGroups"
+  | "poe2PlannerBuilds";
 
 export const useSync = create<{ status: SyncStatus | null }>(() => ({ status: null }));
 

@@ -29,6 +29,7 @@ import { useDiscordStatusSync } from "@/app/discord";
 import { useMarketSync } from "@/app/market";
 import { useBuildPriceEventsSync } from "@/app/build-tracking";
 import { useLootFilterEvents } from "@/modules/loot-filter/api";
+import { usePlannerSync } from "@/modules/pob-builds/planner";
 import { datasetStatusItem, NeedConnection, useCurrentDatasetStatus, useDatasetStatusSync } from "@/app/dataset";
 import { LeaguePicker, useLeaguesStatusSync } from "@/app/leagues";
 import { GameSwitch, useCurrentGame, useGameAutoSwitch } from "@/app/current-game";
@@ -68,6 +69,7 @@ export default function App() {
   useMarketSync();
   useBuildPriceEventsSync();
   useLootFilterEvents();
+  usePlannerSync();
   useDatasetStatusSync();
   useLeaguesStatusSync();
   usePricesSync();

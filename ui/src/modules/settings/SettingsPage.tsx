@@ -17,6 +17,7 @@ export function SettingsPage() {
   const priceMode = usePriceMode((p) => p.mode);
   const setPriceMode = usePriceMode((p) => p.setMode);
   const checkProblem = useHotkeyProblems((p) => p.problems.find((x) => x.target === "check")?.message);
+  const plannerProblem = useHotkeyProblems((p) => p.problems.find((x) => x.target === "plannerNext")?.message);
 
   return (
     <Page title="Настройки" subtitle="Сохраняются автоматически">
@@ -38,6 +39,11 @@ export function SettingsPage() {
                 )}
               </Field>
               <HoldClickHotkeyField />
+              <Field label="Следующий этап планировщика (PoE 2)" hint="Подменяет этап в папке игры; не назначена — только кнопкой" error={plannerProblem}>
+                {({ id, describedBy }) => (
+                  <HotkeyInput id={id} aria-describedby={describedBy} value={s.hotkeys.plannerNext ?? []} onChange={(k) => s.setHotkey("plannerNext", k)} onRecordingChange={setHotkeyRecording} />
+                )}
+              </Field>
             </CardSection>
           </Card>
 

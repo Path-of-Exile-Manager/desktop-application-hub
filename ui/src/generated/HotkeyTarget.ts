@@ -3,4 +3,4 @@
 /**
  * Чья клавиша не назначена.
  */
-export type HotkeyTarget = "check" | "chat" | "holdClick";
+export type HotkeyTarget = "check" | "chat" | "holdClick" | "plannerNext";

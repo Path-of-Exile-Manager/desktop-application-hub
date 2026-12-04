@@ -16,10 +16,12 @@ use crate::account::parse_iso_ms;
 /// `poe2Watchlist` — watchlist Path of Exile 2: те же записи по справочнику PoE2.
 /// `poe2Folders`… — поиски trade2 Path of Exile 2: записи PoE1, лига без реалма `poe2/`.
 /// `poe2MapRegexPresets` — наборы RegEx путевых камней и табличек; `poe2PobBuildGroups`,
-/// `poe2PobBuilds` — библиотека билдов PoB2 (записи PoE1).
-pub const COLLECTIONS: [&str; 19] = [
+/// `poe2PobBuilds` — библиотека билдов PoB2 (записи PoE1); `poe2PlannerBuilds` — этапы
+/// планировщика игры (файлы `.build`), после билдов, к которым привязаны.
+pub const COLLECTIONS: [&str; 20] = [
     "folders", "bookmarks", "history", "pins", "watchlist", "settings", "mapRegexPresets", "pobBuildGroups", "pobBuilds", "farmProfiles", "bossKills",
     "poe2Watchlist", "poe2Folders", "poe2Bookmarks", "poe2History", "poe2Pins", "poe2MapRegexPresets", "poe2PobBuildGroups", "poe2PobBuilds",
+    "poe2PlannerBuilds",
 ];
 
 const MAX_JSON_BYTES: usize = 64 * 1024;
@@ -371,6 +373,76 @@ fn check_pob_build(r: &PobBuild) -> Result<(), String> {
     json_size_max("билд", r, MAX_POB_BUILD_BYTES)
 }
 
+/// Этап билда планировщика PoE 2 (`packages/domain/src/sync/poe2-planner-build.ts`).
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlannerStage {
+    id: String,
+    name: String,
+    #[serde(default)]
+    min_level: Option<u32>,
+    file: String,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PlannerBuild {
+    id: String,
+    name: String,
+    #[serde(default)]
+    pob_build_id: Option<String>,
+    #[serde(default)]
+    author: Option<String>,
+    #[serde(default)]
+    link: Option<String>,
+    #[serde(default)]
+    ascendancy: Option<String>,
+    #[serde(default)]
+    character: Option<String>,
+    stages: Vec<PlannerStage>,
+    #[serde(default)]
+    active_stage_id: Option<String>,
+    sort_key: String,
+    created_at: String,
+}
+
+fn check_planner_build(r: &PlannerBuild) -> Result<(), String> {
+    record_id("id", &r.id)?;
+    text("name", &r.name, 150)?;
+    if let Some(id) = &r.pob_build_id {
+        record_id("pobBuildId", id)?;
+    }
+    optional_text("author", &r.author, 100)?;
+    optional_text("ascendancy", &r.ascendancy, 40)?;
+    optional_text("character", &r.character, 40)?;
+    if r.link.as_ref().is_some_and(|l| !l.starts_with("https://") || l.chars().count() > 500) {
+        return Err("link: ссылка https".into());
+    }
+    if r.stages.is_empty() || r.stages.len() > 40 {
+        return Err("stages: от 1 до 40 этапов".into());
+    }
+    let mut ids = BTreeSet::new();
+    for stage in &r.stages {
+        record_id("stages.id", &stage.id)?;
+        text("stages.name", &stage.name, 150)?;
+        if stage.min_level.is_some_and(|l| !(1..=100).contains(&l)) {
+            return Err("stages.minLevel: 1–100".into());
+        }
+        if !stage.file.trim_start().starts_with('{') || stage.file.len() > 128 * 1024 {
+            return Err("stages.file: файл .build (JSON)".into());
+        }
+        if !ids.insert(stage.id.as_str()) {
+            return Err("stages: id этапов повторяются".into());
+        }
+    }
+    if r.active_stage_id.as_ref().is_some_and(|id| !ids.contains(id.as_str())) {
+        return Err("activeStageId: нет такого этапа".into());
+    }
+    sort_key(&r.sort_key)?;
+    date("createdAt", &r.created_at)?;
+    json_size_max("билд планировщика", r, MAX_POB_BUILD_BYTES)
+}
+
 /// Настройки одного босса в профиле фарма; нет поля — значение профиля или данных.
 /// Незнакомые поля отбрасываются, как на сервере.
 #[derive(Serialize, Deserialize)]
@@ -682,6 +754,11 @@ pub fn check(collection: &str, value: Value) -> Result<Value, String> {
             record_id("id", &r.id)?;
             text("name", &r.name, 100)?;
             sort_key(&r.sort_key)?;
+            serde_json::to_value(r)
+        }
+        "poe2PlannerBuilds" => {
+            let r: PlannerBuild = parse(value)?;
+            check_planner_build(&r)?;
             serde_json::to_value(r)
         }
         "farmProfiles" => {

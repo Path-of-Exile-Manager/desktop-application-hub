@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
-import { AppWindow, Copy, Ellipsis, ExternalLink, FolderInput, FolderMinus, Import, Inbox, Layers, Library, Pencil, Plus, Swords, Trash2 } from "lucide-react";
+import { AppWindow, Copy, Ellipsis, ExternalLink, FolderInput, FolderMinus, Import, Inbox, Layers, Library, Map as MapIcon, Pencil, Plus, Swords, Trash2 } from "lucide-react";
 import { Button, Card, CardHeader, cx, EmptyState, IconButton, Menu, Page, SearchInput, type MenuEntry } from "@/design-system";
 import { useAccount } from "@/app/account";
 import { GAME_LABEL, useCurrentGame, type Game } from "@/app/current-game";
@@ -21,6 +21,8 @@ import {
   type PobBuildRecord,
 } from "./model";
 import { BuildView } from "./BuildView";
+import { PlannerPanel } from "./PlannerPanel";
+import { PLANNER_COLLECTION } from "./planner";
 import { Portrait } from "./parts";
 import { TrackedPrice } from "./TrackedPrice";
 import { usePortraitsSync } from "./portraits";
@@ -60,6 +62,7 @@ function BuildLibrary({ game }: { game: Game }) {
   const col = POB_COLLECTIONS[game];
   const builds = useRecords<PobBuildRecord>(col.builds);
   const groupRecords = useRecords<PobBuildGroup>(col.groups);
+  const plannerRecords = useRecords<{ id: string }>(PLANNER_COLLECTION);
   const signedIn = useAccount((a) => a.status?.state === "signedIn");
   const [filter, setFilter] = useState<GroupFilter>({ kind: "all" });
   const [query, setQuery] = useState("");
@@ -120,7 +123,7 @@ function BuildLibrary({ game }: { game: Game }) {
       </>
     );
 
-  const title = filter.kind === "all" ? "Все билды" : filter.kind === "none" ? "Без группы" : (activeGroup?.name ?? "Группа");
+  const title = filter.kind === "all" ? "Все билды" : filter.kind === "none" ? "Без группы" : filter.kind === "planner" ? "Планировщик игры" : (activeGroup?.name ?? "Группа");
   const defaultGroup = filter.kind === "group" ? filter.id : null;
 
   return (
@@ -140,6 +143,8 @@ function BuildLibrary({ game }: { game: Game }) {
     >
       <div className="flex min-h-0 flex-1 gap-4">
         <GroupRail
+          game={game}
+          plannerCount={plannerRecords?.length ?? 0}
           groups={groups}
           filter={filter}
           countOf={countOf}
@@ -152,6 +157,9 @@ function BuildLibrary({ game }: { game: Game }) {
             if (build) void moveTo(build, groupId);
           }}
         />
+        {filter.kind === "planner" ? (
+          <PlannerPanel library={all} />
+        ) : (
         <Card className="min-h-0 flex-1">
           <CardHeader
             title={
@@ -192,6 +200,7 @@ function BuildLibrary({ game }: { game: Game }) {
             />
           )}
         </Card>
+        )}
       </div>
 
       {publishDialog}
@@ -272,6 +281,8 @@ function BuildLibrary({ game }: { game: Game }) {
 }
 
 function GroupRail({
+  game,
+  plannerCount,
   groups,
   filter,
   countOf,
@@ -281,6 +292,8 @@ function GroupRail({
   onDelete,
   onDrop,
 }: {
+  game: Game;
+  plannerCount: number;
   groups: PobBuildGroup[];
   filter: GroupFilter;
   countOf: (f: GroupFilter) => number;
@@ -304,6 +317,9 @@ function GroupRail({
           onClick={() => onSelect({ kind: "none" })}
           onDropBuild={(id) => onDrop(id, null)}
         />
+        {game === "poe2" && (
+          <GroupRow icon={MapIcon} label="Планировщик игры" count={plannerCount} active={same({ kind: "planner" })} onClick={() => onSelect({ kind: "planner" })} />
+        )}
       </div>
       <header className="flex h-9 shrink-0 items-center justify-between pr-1.5 pl-3">
         <span className="text-caption font-semibold tracking-caps text-text-muted uppercase">Группы</span>

@@ -87,7 +87,8 @@ type ShellState = {
   marketHelp: boolean;
   /** Поисков в час для пула: 0–60, по умолчанию 30. */
   marketBudget: number;
-  hotkeys: { check: string[]; palette: string[] };
+  /** `plannerNext` — следующий этап планировщика PoE 2 (нет в старых сохранениях: не назначена). */
+  hotkeys: { check: string[]; palette: string[]; plannerNext?: string[] };
   /**
    * Лог игры для «Фарм → Боссы» (shared/docs/boss-farm.md, 7.3): читать ли `Client.txt` (по умолчанию да),
    * свой путь к нему (`null` — найти самому) и имя персонажа (только его смерти; пусто — все смерти в арене).
@@ -116,7 +117,7 @@ type ShellState = {
   setSidebarCollapsed: (v: boolean) => void;
   setPanelHidden: (v: boolean) => void;
   setPaletteOpen: (v: boolean) => void;
-  setHotkey: (name: "check" | "palette", keys: string[]) => void;
+  setHotkey: (name: "check" | "palette" | "plannerNext", keys: string[]) => void;
   setChatCommands: (commands: ChatCommandSetting[]) => void;
   setHoldClick: (patch: Partial<HoldClickSetting>) => void;
   setFarmLog: (patch: Partial<FarmLogSetting>) => void;

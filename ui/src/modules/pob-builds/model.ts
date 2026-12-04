@@ -46,7 +46,7 @@ export type PobBuildRecord = {
 export type PobBuildGroup = { id: string; name: string; sortKey: string };
 
 /** Выбор слева: все, без группы или группа по id. */
-export type GroupFilter = { kind: "all" } | { kind: "none" } | { kind: "group"; id: string };
+export type GroupFilter = { kind: "all" } | { kind: "none" } | { kind: "group"; id: string } | { kind: "planner" };
 
 export const NAME_MAX = 150;
 export const GROUP_NAME_MAX = 100;
@@ -116,6 +116,7 @@ export const nameWithGroup = (b: PobBuildRecord, group: string | null) => (group
 
 export function inGroup(b: PobBuildRecord, filter: GroupFilter, groupIds: Set<string>): boolean {
   if (filter.kind === "all") return true;
+  if (filter.kind === "planner") return false;
   // Билд удалённой (или ещё не пришедшей) группы — «без группы».
   const own = b.groupId && groupIds.has(b.groupId) ? b.groupId : null;
   return filter.kind === "none" ? own === null : own === filter.id;

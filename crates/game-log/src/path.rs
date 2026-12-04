@@ -34,6 +34,24 @@ pub fn find_log_in_install(install: &Path) -> Option<PathBuf> {
 /// Usual install folders: standalone under Program Files, Epic, every Steam library
 /// (`steamapps\libraryfolders.vdf` of Steam in Program Files). Not checked for existence.
 pub fn install_candidates() -> Vec<PathBuf> {
+    candidates("Path of Exile", "PathOfExile", "Path of Exile")
+}
+
+/// Path of Exile 2's usual install folders, as [`install_candidates`]: it writes its own
+/// `logs\Client.txt` the same way.
+pub fn poe2_install_candidates() -> Vec<PathBuf> {
+    candidates("Path of Exile 2", "PathOfExile2", "Path of Exile 2")
+}
+
+/// The log of an installed Path of Exile 2, as [`find_installed_log`].
+pub fn find_installed_poe2_log() -> Option<PathBuf> {
+    poe2_install_candidates()
+        .iter()
+        .filter_map(|install| find_log_in_install(install))
+        .max_by_key(|log| fs::metadata(log).and_then(|m| m.modified()).ok())
+}
+
+fn candidates(ggg: &str, epic: &str, steam_app: &str) -> Vec<PathBuf> {
     let program_files: Vec<PathBuf> = ["ProgramFiles(x86)", "ProgramFiles"]
         .iter()
         .filter_map(|var| std::env::var_os(var).map(PathBuf::from))
@@ -42,14 +60,14 @@ pub fn install_candidates() -> Vec<PathBuf> {
 
     let mut candidates = Vec::new();
     for root in &program_files {
-        candidates.push(root.join("Grinding Gear Games").join("Path of Exile"));
-        candidates.push(root.join("Epic Games").join("PathOfExile"));
+        candidates.push(root.join("Grinding Gear Games").join(ggg));
+        candidates.push(root.join("Epic Games").join(epic));
     }
     let mut libraries: Vec<PathBuf> = program_files.iter().map(|root| root.join("Steam")).collect();
     for steam in libraries.clone() {
         libraries.extend(steam_libraries(&steam.join("steamapps").join("libraryfolders.vdf")));
     }
-    candidates.extend(libraries.iter().map(|library| library.join("steamapps").join("common").join("Path of Exile")));
+    candidates.extend(libraries.iter().map(|library| library.join("steamapps").join("common").join(steam_app)));
 
     let mut unique = Vec::new();
     for candidate in candidates {

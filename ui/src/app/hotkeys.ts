@@ -21,17 +21,18 @@ export function useGameHotkeysSync() {
   const check = useShell((s) => s.hotkeys.check);
   const commands = useShell((s) => s.chatCommands);
   const holdClick = useShell((s) => s.holdClick);
+  const plannerNext = useShell((s) => s.hotkeys.plannerNext);
 
   useEffect(() => {
     if (!inTauri) return;
     const payload: ChatCommand[] = commands.map((c) => ({ text: c.text, hotkey: c.hotkey, send: c.send }));
     // Неверные диапазоны (ошибка видна в карточке) — Hold-to-Click выключен, пока их не поправят.
     const hold: HoldClickSettings | null = holdClickRangeError(holdClick) ? null : { ...holdClick };
-    invoke<HotkeyProblem[]>("hotkeys_set", { check, commands: payload, holdClick: hold }).then(
+    invoke<HotkeyProblem[]>("hotkeys_set", { check, commands: payload, holdClick: hold, plannerNext: plannerNext ?? null }).then(
       (problems) => useHotkeyProblems.setState({ problems }),
       (e) => useHotkeyProblems.setState({ problems: [{ target: "check", command: null, message: String(e) }] }),
     );
-  }, [check, commands, holdClick]);
+  }, [check, commands, holdClick, plannerNext]);
 }
 
 /**

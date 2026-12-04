@@ -113,6 +113,7 @@ pub fn run() {
             farm_log::start(app.handle());
             stash::start(app.handle(), &app.state::<paths::AppPaths>());
             loot_filter::start(app.handle(), &app.state::<paths::AppPaths>());
+            poe2::planner::start(app.handle(), &app.state::<paths::AppPaths>());
             market::start(app.handle());
             updater::start(app.handle(), &app_root);
             app.manage(appraise::LastAppraisal::default());
@@ -193,6 +194,15 @@ pub fn run() {
             loot_filter::loot_filter_install,
             loot_filter::loot_filter_open_folder,
             loot_filter::loot_filter_open_filterblade,
+            poe2::planner::planner_status,
+            poe2::planner::planner_configure,
+            poe2::planner::planner_scan,
+            poe2::planner::planner_import,
+            poe2::planner::planner_set_stage,
+            poe2::planner::planner_next_stage,
+            poe2::planner::planner_dismiss,
+            poe2::planner::planner_refresh,
+            poe2::planner::planner_open_folder,
             leagues::leagues_status,
             leagues::leagues_refresh,
             prices::prices_status,

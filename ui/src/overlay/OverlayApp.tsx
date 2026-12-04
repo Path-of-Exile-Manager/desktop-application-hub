@@ -17,6 +17,8 @@ import { useEquippedWeaponSync } from "@/app/weapon";
 import { BossDropButton } from "@/modules/bosses/DropButton";
 import { useTradeEstimate } from "@/modules/price-check/useTradeEstimate";
 import { estimateStep } from "@/modules/price-check/EstimateCard";
+import type { PlannerStatus } from "@/generated/PlannerStatus";
+import type { PlannerSuggestion } from "@/generated/PlannerSuggestion";
 
 /** Последняя оценка любой игры: оверлей показывает ту, что пришла позже. */
 type Shown = { game: "poe1"; appraisal: Appraisal } | { game: "poe2"; appraisal: Poe2Appraisal };
@@ -29,6 +31,7 @@ type Shown = { game: "poe1"; appraisal: Appraisal } | { game: "poe2"; appraisal:
 export function OverlayApp() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [pinned, setPinned] = useState(false);
+  const [suggestion, setSuggestion] = useState<PlannerSuggestion | null>(null);
   const pinnedRef = useRef(pinned);
   pinnedRef.current = pinned;
   const root = useRef<HTMLDivElement>(null);
@@ -53,6 +56,8 @@ export function OverlayApp() {
       listen<Appraisal>("item-appraised", (e) => setShown({ game: "poe1", appraisal: e.payload })),
       listen<Poe2Appraisal>("poe2-item-appraised", (e) => setShown({ game: "poe2", appraisal: e.payload })),
       listen<PricesStatus>("prices-status", (e) => pricesStoreOf(e.payload.game).setState({ status: e.payload })),
+      // Подсказка планировщика PoE 2: пора на следующий этап — полоса над оценкой.
+      listen<PlannerStatus>("planner-status", (e) => setSuggestion(e.payload.suggestion)),
       window.onFocusChanged(({ payload: focused }) => {
         if (!focused && !pinnedRef.current) void invoke("overlay_hide", { restoreGame: false });
       }),
@@ -60,6 +65,7 @@ export function OverlayApp() {
     invoke<Appraisal | null>("item_last_appraisal").then((last) => last && setShown((s) => s ?? { game: "poe1", appraisal: last }));
     invoke<Poe2Appraisal | null>("poe2_item_last_appraisal").then((last) => last && setShown((s) => s ?? { game: "poe2", appraisal: last }));
     for (const g of ["poe1", "poe2"] as const) invoke<PricesStatus>("prices_status", { game: g }).then((status) => pricesStoreOf(g).setState({ status }));
+    invoke<PlannerStatus>("planner_status").then((s) => setSuggestion(s.suggestion));
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") void invoke("overlay_hide", { restoreGame: true });
     };
@@ -131,6 +137,23 @@ export function OverlayApp() {
       <CurrencyIconsProvider icons={currencyIcons}>
         <PriceDisplay game={game}>
           <div ref={root} className="inline-block" style={maxHeight ? ({ "--overlay-max-height": `${maxHeight}px` } as CSSProperties) : undefined}>
+            {suggestion && (
+              <div className="mb-1 flex w-overlay-width items-center gap-2 rounded-lg border border-status-info-border bg-bg-raised px-3 py-2 text-label shadow-dialog">
+                <span className="min-w-0 flex-1 text-text-primary">
+                  {suggestion.level} ур. — пора на «{suggestion.stageName}»
+                </span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-md bg-accent-solid px-2 py-1 font-semibold text-text-on-accent hover:opacity-90"
+                  onClick={() => void invoke("planner_next_stage").then(() => setSuggestion(null))}
+                >
+                  Переключить
+                </button>
+                <button type="button" className="shrink-0 text-text-secondary hover:text-text-primary" onClick={() => void invoke("planner_dismiss").then(() => setSuggestion(null))}>
+                  Не сейчас
+                </button>
+              </div>
+            )}
             <OverlayPriceCheck
               item={shown.game === "poe1" ? appraisalToItem(shown.appraisal) : poe2AppraisalToItem(shown.appraisal)}
               price={priced?.primary ?? null}

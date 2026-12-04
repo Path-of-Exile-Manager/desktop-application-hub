@@ -49,6 +49,8 @@ pub enum HotkeyTarget {
     Check,
     Chat,
     HoldClick,
+    /// Следующий этап планировщика PoE 2 (`poe2/planner.rs`).
+    PlannerNext,
 }
 
 /// Клавиша, которую не удалось назначить.
@@ -67,6 +69,7 @@ enum Action {
     Check,
     Chat { text: String, send: bool },
     HoldClick,
+    PlannerNext,
 }
 
 struct Inner {
@@ -143,6 +146,14 @@ fn dispatch(app: &AppHandle, shortcut: &Shortcut) {
         Some(Action::Check) => crate::capture::trigger(app),
         Some(Action::Chat { text, send }) => crate::chat::run(text, send),
         Some(Action::HoldClick) => crate::clicker::activate(),
+        Some(Action::PlannerNext) => {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                if let Ok(Some(stage)) = crate::poe2::planner::next_stage(&app) {
+                    let _ = tauri::Emitter::emit(&app, "planner-switched", stage);
+                }
+            });
+        }
         None => {}
     }
 }
@@ -196,6 +207,7 @@ pub fn hotkeys_set(
     check: Vec<String>,
     commands: Vec<ChatCommand>,
     hold_click: Option<HoldClickSettings>,
+    planner_next: Option<Vec<String>>,
 ) -> Vec<HotkeyProblem> {
     let mut problems = Vec::new();
     let mut bindings: Vec<(Shortcut, Action)> = Vec::new();
@@ -231,6 +243,14 @@ pub fn hotkeys_set(
                 add(s, Action::Chat { text, send: command.send }, HotkeyTarget::Chat, index, &mut problems);
             }
             Err(message) => problems.push(HotkeyProblem { target: HotkeyTarget::Chat, command: index, message }),
+        }
+    }
+    if let Some(keys) = planner_next.filter(|k| !k.is_empty()) {
+        match parse(&keys) {
+            Ok(s) => {
+                add(s, Action::PlannerNext, HotkeyTarget::PlannerNext, None, &mut problems);
+            }
+            Err(message) => problems.push(HotkeyProblem { target: HotkeyTarget::PlannerNext, command: None, message }),
         }
     }
     // Новые настройки останавливают идущий цикл кликов; без ошибок — включаются сразу.
