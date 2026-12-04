@@ -2,6 +2,7 @@ import { Card, CardHeader, CardSection, Checkbox, Field, HotkeyInput, Page, PRIC
 import { usePriceMode } from "@/app/price-mode";
 import { useShell } from "@/app/store";
 import { setHotkeyRecording, useHotkeyProblems } from "@/app/hotkeys";
+import { AboutCard } from "./AboutCard";
 import { ChatCommandsCard } from "./ChatCommandsCard";
 import { HoldClickCard, HoldClickHotkeyField } from "./HoldClickCard";
 import { MarketCard } from "./MarketCard";
@@ -97,6 +98,8 @@ export function SettingsPage() {
               </p>
             </CardSection>
           </Card>
+
+          <AboutCard />
         </div>
       </div>
     </Page>

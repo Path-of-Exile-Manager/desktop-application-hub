@@ -55,6 +55,8 @@ export const COLOR_TOKENS = [
   "role-trusted-bg",
   "role-trusted-border",
   "role-trusted-glow",
+  "brand-discord",
+  "brand-telegram",
   "game-rarity-normal",
   "game-rarity-magic",
   "game-rarity-rare",

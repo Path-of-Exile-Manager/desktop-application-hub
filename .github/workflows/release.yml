@@ -66,7 +66,10 @@ jobs:
           DISCORD_CLIENT_ID: ${{ vars.DISCORD_CLIENT_ID || '1568653504531140819' }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: poe-manager ${{ github.ref_name }}
+          releaseName: "PoE | Manager ${{ github.ref_name }}"
+          # Имя продукта «PoE ǀ Manager» (с пробелами и не-ASCII) — файлы релиза оставляем латиницей, как раньше:
+          # их находит app-releases-sync бэкенда (*_x64-setup.exe и .sig рядом).
+          assetNamePattern: poe-manager_[version]_x64[setup][ext]
           releaseBody: "Что нового — допишите перед публикацией."
           releaseDraft: true
           prerelease: false

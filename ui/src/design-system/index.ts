@@ -29,6 +29,7 @@ export { Table, type Column, type SortState } from "./components/Table";
 export { Pagination, pageNumbers } from "./components/Pagination";
 export { Banner, EmptyState, Skeleton, ProgressBar } from "./components/Feedback";
 export { Markdown, parseMarkdown, type MarkdownProps } from "./components/Markdown";
+export { DiscordIcon, TelegramIcon } from "./components/BrandIcons";
 export { toast, Toaster, type ToastAction } from "./components/Toast";
 export { StatusIcon, STATUS_ICONS, STATUS_CLASSES, type Status } from "./components/StatusIcon";
 

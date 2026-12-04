@@ -57,7 +57,7 @@ export function HideoutsPage() {
     return (
       <Page title="Хайдауты">
         <EmptyState icon={Home} title="Доступно в приложении">
-          В браузере нет ядра приложения — откройте вкладку в poe-manager.
+          В браузере нет ядра приложения — откройте вкладку в PoE | Manager.
         </EmptyState>
       </Page>
     );

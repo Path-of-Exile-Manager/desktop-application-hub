@@ -18,3 +18,20 @@
   Pop $0
   Sleep 300
 !macroend
+
+; Переименование «poe-manager» → «PoE ǀ Manager» (0.9.1): имя продукта — это папка установки, ярлыки и запись
+; в «Установленных приложениях», поэтому новая версия встаёт рядом со старой. Старую установку убираем:
+; ярлыки, запись удаления, ключ установщика и папку с exe. Данные пользователя лежат отдельно
+; (%LOCALAPPDATA%\com.poemanager.desktop) и не трогаются; мост Chrome и запуск из Discord приложение
+; перерегистрирует на новый exe при первом запуске.
+!macro NSIS_HOOK_POSTINSTALL
+  ${If} "$INSTDIR" != "$LOCALAPPDATA\poe-manager"
+  ${AndIf} ${FileExists} "$LOCALAPPDATA\poe-manager\poe-manager.exe"
+    Delete "$SMPROGRAMS\poe-manager.lnk"
+    Delete "$DESKTOP\poe-manager.lnk"
+    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\poe-manager"
+    DeleteRegKey HKCU "Software\poemanager\poe-manager"
+    DeleteRegKey /ifempty HKCU "Software\poemanager"
+    RMDir /r "$LOCALAPPDATA\poe-manager"
+  ${EndIf}
+!macroend

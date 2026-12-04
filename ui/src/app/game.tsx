@@ -125,7 +125,7 @@ export function gameStatusItem(s: GameStatus | null): StatusItem {
       status: "warning",
       icon: ShieldAlert,
       label: "Игра запущена от администратора",
-      details: <Details title="Горячие клавиши не дойдут до игры" lines={["Запустите игру как обычно — или poe-manager тоже от администратора."]} />,
+      details: <Details title="Горячие клавиши не дойдут до игры" lines={["Запустите игру как обычно — или PoE | Manager тоже от администратора."]} />,
     };
 
   if (w.mode === "fullscreen")

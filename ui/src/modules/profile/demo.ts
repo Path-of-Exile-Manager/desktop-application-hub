@@ -37,7 +37,7 @@ export function installProfileDemo(kind: "signedIn" | "guest" | "signingIn") {
     devices:
       kind === "signedIn"
         ? [
-            { id: "d1", kind: "DESKTOP", name: "poe-manager · SHOKI-PC", lastSeenAt: ago(1), signedInUntil: ago(-3 * 24 * 60), current: true },
+            { id: "d1", kind: "DESKTOP", name: "PoE | Manager · SHOKI-PC", lastSeenAt: ago(1), signedInUntil: ago(-3 * 24 * 60), current: true },
             { id: "d2", kind: "EXTENSION", name: "Chrome · pathofexile.com", lastSeenAt: ago(90), signedInUntil: ago(-2 * 24 * 60), current: false },
           ]
         : null,

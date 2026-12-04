@@ -213,7 +213,7 @@ function NotReady({ state }: { state: BossesInfoState }) {
     case "error":
       return center(TriangleAlert, "Обновите приложение", `Таблица боссов в наборе данных — в формате новее этой версии приложения. ${state.message}`);
     case "unavailable":
-      return center(Monitor, "Доступно в приложении", "В браузере нет ядра с ценами и набором данных — откройте вкладку в poe-manager.");
+      return center(Monitor, "Доступно в приложении", "В браузере нет ядра с ценами и набором данных — откройте вкладку в PoE | Manager.");
     case "ready":
       return null;
   }

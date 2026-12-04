@@ -569,6 +569,6 @@ function Placeholder({ state }: { state: SearchState }) {
     case "error":
       return center(TriangleAlert, "Обновите приложение", `Моды путевых камней в наборе данных — в формате новее этой версии приложения. ${state.message}`);
     case "unavailable":
-      return center(Monitor, "Доступно в приложении", "В браузере нет ядра с набором данных — откройте вкладку в poe-manager.");
+      return center(Monitor, "Доступно в приложении", "В браузере нет ядра с набором данных — откройте вкладку в PoE | Manager.");
   }
 }

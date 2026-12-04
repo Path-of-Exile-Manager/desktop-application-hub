@@ -53,7 +53,7 @@ export function ProfilePage() {
   useEffect(() => reloadProfile(signedIn), [signedIn]);
 
   return (
-    <Page title="Профиль" subtitle={signedIn ? "Аккаунт poe-manager через Discord" : "Вход не выполнен — данные хранятся только на этом компьютере"}>
+    <Page title="Профиль" subtitle={signedIn ? "Аккаунт PoE | Manager через Discord" : "Вход не выполнен — данные хранятся только на этом компьютере"}>
       <div className="flex flex-col gap-4">
         {signedIn ? <SignedInHeader status={status} /> : <GuestHeader status={status} />}
         {signedIn && <FirstSyncBanner />}

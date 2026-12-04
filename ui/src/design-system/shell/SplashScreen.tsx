@@ -35,7 +35,7 @@ export function SplashScreen({ steps, version, leaving }: SplashScreenProps) {
       {...drag}
       role="status"
       aria-live="polite"
-      aria-label="Запуск poe-manager"
+      aria-label="Запуск PoE | Manager"
       className={cx(
         "fixed inset-0 z-(--z-toast) flex items-center justify-center bg-bg-app select-none",
         "transition-opacity duration-(--motion-duration-slow) ease-exit",
@@ -45,7 +45,7 @@ export function SplashScreen({ steps, version, leaving }: SplashScreenProps) {
       <div {...drag} className="flex w-80 flex-col items-center">
         <AppLogo size={64} className="animate-splash-in motion-reduce:animate-none" />
         <h1 className="mt-5 animate-splash-in text-display font-semibold text-text-primary [animation-delay:60ms] motion-reduce:animate-none">
-          poe-manager
+          PoE | Manager
         </h1>
         <p className="mt-1 animate-splash-in text-label text-text-secondary [animation-delay:120ms] motion-reduce:animate-none">
           инструменты для Path of Exile

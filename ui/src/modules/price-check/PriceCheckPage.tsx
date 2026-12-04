@@ -166,7 +166,7 @@ export function PriceCheckPage() {
       )}
       {game?.state === "running" && inputBlocked(game) && (
         <Banner status="warning" title="Игра запущена от администратора — горячие клавиши не дойдут до неё">
-          Запустите игру без прав администратора или poe-manager — от имени администратора.
+          Запустите игру без прав администратора или PoE | Manager — от имени администратора.
         </Banner>
       )}
 

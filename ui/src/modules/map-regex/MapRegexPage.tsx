@@ -310,6 +310,6 @@ function NotReady({ state }: { state: { status: "loading" | "missing" | "unavail
     case "error":
       return center(TriangleAlert, "Обновите приложение", `Моды карт в наборе данных — в формате новее этой версии приложения. ${state.message}`);
     case "unavailable":
-      return center(Monitor, "Доступно в приложении", "В браузере нет ядра с набором данных — откройте вкладку в poe-manager.");
+      return center(Monitor, "Доступно в приложении", "В браузере нет ядра с набором данных — откройте вкладку в PoE | Manager.");
   }
 }

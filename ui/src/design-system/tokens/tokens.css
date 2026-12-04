@@ -97,6 +97,8 @@
   --color-role-trusted-bg: rgba(181, 140, 255, 0.14);
   --color-role-trusted-border: rgba(181, 140, 255, 0.55);
   --color-role-trusted-glow: rgba(181, 140, 255, 0.3);
+  --color-brand-discord: #5865f2;
+  --color-brand-telegram: #26a5e4;
 
   /* game */
   --game-rarity-normal: #C8C8C8;

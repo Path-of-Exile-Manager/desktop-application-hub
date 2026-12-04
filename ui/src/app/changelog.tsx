@@ -236,7 +236,7 @@ export function ChangelogDialog() {
           История изменений
         </span>
       }
-      description={`Что менялось в poe-manager от версии к версии · у вас ${current}${loading && entries ? " · обновляем…" : ""}`}
+      description={`Что менялось в PoE | Manager от версии к версии · у вас ${current}${loading && entries ? " · обновляем…" : ""}`}
       className="w-230"
     >
       {/* 600 px, а в низком окне — сколько влезет под заголовком окна (весь диалог — до 85 % высоты). */}

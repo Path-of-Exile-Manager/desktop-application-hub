@@ -81,7 +81,7 @@ export function LootFilterPage() {
     return (
       <Page title="Лут-фильтр">
         <EmptyState icon={Monitor} title="Доступно в приложении">
-          В браузере нет ядра приложения — откройте вкладку в poe-manager.
+          В браузере нет ядра приложения — откройте вкладку в PoE | Manager.
         </EmptyState>
       </Page>
     );

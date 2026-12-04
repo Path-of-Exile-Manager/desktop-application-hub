@@ -487,8 +487,8 @@ fn describe(e: &ApiError) -> String {
 
 fn device_name() -> String {
     match std::env::var("COMPUTERNAME") {
-        Ok(name) if !name.is_empty() => format!("poe-manager · {name}"),
-        _ => "poe-manager".into(),
+        Ok(name) if !name.is_empty() => format!("PoE | Manager · {name}"),
+        _ => "PoE | Manager".into(),
     }
 }
 

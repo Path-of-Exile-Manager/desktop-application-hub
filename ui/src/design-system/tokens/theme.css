@@ -54,6 +54,8 @@
   --color-role-trusted-bg: var(--color-role-trusted-bg);
   --color-role-trusted-border: var(--color-role-trusted-border);
   --color-role-trusted-glow: var(--color-role-trusted-glow);
+  --color-brand-discord: var(--color-brand-discord);
+  --color-brand-telegram: var(--color-brand-telegram);
   --color-game-rarity-normal: var(--game-rarity-normal);
   --color-game-rarity-magic: var(--game-rarity-magic);
   --color-game-rarity-rare: var(--game-rarity-rare);

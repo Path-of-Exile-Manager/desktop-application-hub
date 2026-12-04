@@ -186,7 +186,7 @@ fn refresh(inner: &mut Inner, version: &str) {
             state: None,
             start: Some(since),
             large_image: Some("logo".into()),
-            large_text: Some(format!("poe-manager {version}")),
+            large_text: Some(format!("PoE | Manager {version}")),
             party: Some(Party { id: inner.party_id.clone(), size: settings.party_size.then_some((1, 4)) }),
             join_secret: Some(JOIN_SECRET.into()),
         };

@@ -19,7 +19,7 @@ const CURSOR_GAP: f64 = 24.0;
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("poe-manager — Price check")
+        .title("PoE | Manager — Price check")
         .inner_size(WIDTH, HEIGHT)
         .visible(false)
         .focused(false)

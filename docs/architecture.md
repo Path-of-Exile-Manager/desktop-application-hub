@@ -373,6 +373,14 @@ Price check, оверлей, «Экономика» и Watchlist работаю�
 Для локального `pnpm tauri build` нужны переменные `TAURI_SIGNING_PRIVATE_KEY` и `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
 (`bundle.createUpdaterArtifacts`), иначе сборка упадёт на подписи. Для разработки хватает `pnpm tauri dev`.
 
+**Название (с 0.9.1).** На компьютере приложение называется «PoE ǀ Manager» (`productName`): черта — буква `ǀ` (U+01C0),
+настоящую `|` Windows не пускает в имена файлов, а из имени получаются папка установки, ярлыки и запись в «Установленных
+приложениях». В заголовке окна и в интерфейсе — обычная «PoE | Manager». Файл программы остаётся `poe-manager.exe`
+(`mainBinaryName`: на него зарегистрированы мост Chrome и запуск из Discord), файлы релиза — `poe-manager_<версия>_x64-setup.exe`
+(`assetNamePattern` в release.yml; их ищет app-releases-sync бэкенда). Издатель — perezvonish, ссылка поддержки — Telegram.
+Старая установка (`%LOCALAPPDATA%\poe-manager`, ярлыки `poe-manager.lnk`, ключи реестра) удаляется хуком `NSIS_HOOK_POSTINSTALL`
+в `hooks.nsh`; данные пользователя (`com.poemanager.desktop`) не трогаются.
+
 **Выпуск релиза:**
 1. `pnpm release:version 0.2.0` — версия в `package.json`, `tauri.conf.json` и `Cargo.toml` (плюс `Cargo.lock`).
 2. Закоммитить и запушить, затем `git tag -a v0.2.0 -m "v0.2.0"` и `git push origin v0.2.0`. Именно так: `git push --follow-tags` отправляет только аннотированные теги, а `git tag v0.2.0` без `-a` создаёт лёгкий — он молча остаётся локальным.

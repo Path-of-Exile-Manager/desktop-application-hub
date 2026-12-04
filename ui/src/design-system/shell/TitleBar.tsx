@@ -39,7 +39,7 @@ export function TitleBar({ badge, league, currency, onSearchClick, searchLabel =
       <div {...drag} className="flex w-58 shrink-0 items-center gap-2">
         <AppLogo size={20} />
         <span {...drag} className="text-body font-semibold whitespace-nowrap text-text-primary">
-          poe-manager
+          PoE | Manager
         </span>
         {badge}
       </div>
