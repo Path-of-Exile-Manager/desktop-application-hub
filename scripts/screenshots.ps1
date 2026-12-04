@@ -25,6 +25,7 @@ $shots = @(
   @{ name = 'settings-1280'; w = 1280; h = 720; q = 'module=settings&splash=0' },
   @{ name = 'profile-1440'; w = 1440; h = 900; q = 'demo=profile&splash=0' },
   @{ name = 'profile-1280'; w = 1280; h = 720; q = 'demo=profile&splash=0' },
+  @{ name = 'profile-levels-1440'; w = 1440; h = 900; q = 'demo=profile&levels=1&splash=0' },
   @{ name = 'profile-collapsed-1280'; w = 1280; h = 720; q = 'demo=profile&collapsed=1&splash=0' },
   @{ name = 'profile-guest-1440'; w = 1440; h = 900; q = 'demo=profile-guest&splash=0' },
   @{ name = 'profile-signin-1280'; w = 1280; h = 720; q = 'demo=profile-signin&splash=0' },

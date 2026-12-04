@@ -8,6 +8,7 @@ import {
   Eye,
   History,
   Library,
+  ListOrdered,
   LogIn,
   LogOut,
   Minus,
@@ -31,7 +32,7 @@ import { useDiscord } from "@/app/discord";
 import { inTauri } from "@/app/window";
 import { useStash, type StashStatus } from "@/modules/stash/stash";
 import { Avatar } from "./Avatar";
-import { percentileStep, useLevelLooks } from "./levels";
+import { CONTRIBUTION_LEVELS, levelProgress, percentileStep, percentText, useLevelLooks, type LevelLook } from "./levels";
 import { count, dateTime, day, plural, reloadProfile, syncSummary, useProfileData } from "./profile";
 
 /**
@@ -262,6 +263,8 @@ function ContributionCard({ signedIn }: { signedIn: boolean }) {
   const helping = useShell((s) => s.marketHelp);
   const setHelping = useShell((s) => s.setMarketHelp);
   const look = useLevelLooks();
+  // `?levels=1` (только разработка) — сразу открыть список уровней, для скриншотов.
+  const [levelsOpen, setLevelsOpen] = useState(() => import.meta.env.DEV && new URLSearchParams(location.search).get("levels") === "1");
 
   let body: ReactNode;
   if (!contribution) {
@@ -306,8 +309,9 @@ function ContributionCard({ signedIn }: { signedIn: boolean }) {
           <div role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="До следующего уровня" className="h-1.5 overflow-hidden rounded-full bg-bg-active">
             <div className="h-full rounded-full bg-icon-accent transition-[width]" style={{ width: `${progress}%` }} />
           </div>
-          <p className="text-caption text-text-secondary">
-            {next && c.nextLevelAt !== null ? `ещё ${count(c.nextLevelAt - c.total)} до «${next.name}»` : "Высший уровень — спасибо!"}
+          <p className="flex justify-between gap-3 text-caption text-text-secondary">
+            <span>{next && c.nextLevelAt !== null ? `ещё ${count(c.nextLevelAt - c.total)} до «${next.name}»` : "Высший уровень — спасибо!"}</span>
+            {c.nextLevelAt !== null && <span className="shrink-0 text-text-primary">{percentText(progress)} уровня</span>}
           </p>
         </div>
         {c.scope === "DEVICE" && <p className="text-caption text-text-secondary">Вклад этого компьютера. Войдите, чтобы он сохранился в аккаунте.</p>}
@@ -317,10 +321,20 @@ function ContributionCard({ signedIn }: { signedIn: boolean }) {
 
   return (
     <Card>
-      <CardHeader title="Вклад в сообщество" />
+      <CardHeader
+        title="Вклад в сообщество"
+        aside={
+          contribution && (
+            <Button variant="ghost" icon={ListOrdered} className="-my-1 h-7 text-label" onClick={() => setLevelsOpen(true)}>
+              Все уровни
+            </Button>
+          )
+        }
+      />
       <CardSection className="flex flex-col gap-3">
         <p className="text-label text-text-secondary">Приложение в фоне ищет цены для всех: билды, боссы, кластеры. Каждый поиск делает цены точнее.</p>
         {body}
+        {contribution && <LevelsDialog open={levelsOpen} onOpenChange={setLevelsOpen} total={contribution.total} level={contribution.level} look={look} />}
         {!helping && (
           <div className="flex items-center gap-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2">
             <p className="flex-1 text-label text-text-primary">Помощь в оценке цен выключена.</p>
@@ -331,6 +345,55 @@ function ContributionCard({ signedIn }: { signedIn: boolean }) {
         )}
       </CardSection>
     </Card>
+  );
+}
+
+/** Все 12 уровней: пройденные, текущий с процентом и сколько осталось до остальных. */
+function LevelsDialog({ open, onOpenChange, total, level, look }: { open: boolean; onOpenChange: (open: boolean) => void; total: number; level: number; look: (level: number) => LevelLook }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} title="Уровни вклада" description={`У вас ${count(total)} ${plural(total, "поиск", "поиска", "поисков")}. Уровень — по поискам за всё время.`} className="w-130">
+      <ul className="flex flex-col gap-1">
+        {CONTRIBUTION_LEVELS.map((def, i) => {
+          const n = i + 1;
+          const { name, icon } = look(n);
+          const progress = levelProgress(n, total);
+          const done = n < level || (n === level && n === CONTRIBUTION_LEVELS.length);
+          const current = n === level;
+          return (
+            <li key={def.tradeId} className={cx("flex items-center gap-3 rounded-md px-2 py-1.5", current && "bg-bg-selected")}>
+              <span className={cx("flex size-9 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-bg-app", n > level && "opacity-50")}>
+                {icon ? <img src={icon} alt="" className="size-7 object-contain" /> : <span className="text-label text-text-secondary">{n}</span>}
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className={cx("truncate text-body", current ? "font-semibold text-text-primary" : n > level ? "text-text-secondary" : "text-text-primary")}>{name}</span>
+                <span className="text-caption text-text-secondary">
+                  Уровень {n} · {def.from === 0 ? "с первого поиска" : `от ${count(def.from)} ${plural(def.from, "поиска", "поисков", "поисков")}`}
+                </span>
+              </div>
+              <div className="flex w-32 shrink-0 flex-col items-end gap-1">
+                {done ? (
+                  <span className="flex items-center gap-1 text-label text-status-success-fg">
+                    <Check aria-hidden className="size-3.5" />
+                    {n === CONTRIBUTION_LEVELS.length ? "получен" : "пройден"}
+                  </span>
+                ) : (
+                  <>
+                    <span className={cx("text-label", current ? "text-text-primary" : "text-text-secondary")}>
+                      {current ? `${percentText(progress)} взято` : `ещё ${count(def.from - total)}`}
+                    </span>
+                    {current && (
+                      <span className="h-1 w-full overflow-hidden rounded-full bg-bg-active">
+                        <span className="block h-full rounded-full bg-icon-accent" style={{ width: `${progress}%` }} />
+                      </span>
+                    )}
+                  </>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Dialog>
   );
 }
 

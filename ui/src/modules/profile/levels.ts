@@ -4,22 +4,37 @@ import { iconUrl, itemName, useDataset, type CatalogItem } from "@/app/dataset";
 import { inTauri } from "@/app/window";
 
 // Уровни вклада в пул поисков (shared/docs/profile.md, 4.2): валюта PoE1 от дешёвой к дорогой.
-// Пороги считает сервер; здесь — какая валюта у какого уровня. Название и иконка — из справочника.
+// Уровень текущего вклада считает сервер; `from` — те же пороги (packages/domain, pool-contribution),
+// нужны для списка всех уровней. Название и иконка — из справочника.
 
-export const CONTRIBUTION_LEVELS: { tradeId: string; name: string }[] = [
-  { tradeId: "wisdom", name: "Scroll of Wisdom" },
-  { tradeId: "transmute", name: "Orb of Transmutation" },
-  { tradeId: "aug", name: "Orb of Augmentation" },
-  { tradeId: "alt", name: "Orb of Alteration" },
-  { tradeId: "jewellers", name: "Jeweller's Orb" },
-  { tradeId: "fusing", name: "Orb of Fusing" },
-  { tradeId: "chance", name: "Orb of Chance" },
-  { tradeId: "alch", name: "Orb of Alchemy" },
-  { tradeId: "chaos", name: "Chaos Orb" },
-  { tradeId: "exalted", name: "Exalted Orb" },
-  { tradeId: "divine", name: "Divine Orb" },
-  { tradeId: "mirror", name: "Mirror of Kalandra" },
+export const CONTRIBUTION_LEVELS: { from: number; tradeId: string; name: string }[] = [
+  { from: 0, tradeId: "wisdom", name: "Scroll of Wisdom" },
+  { from: 50, tradeId: "transmute", name: "Orb of Transmutation" },
+  { from: 100, tradeId: "aug", name: "Orb of Augmentation" },
+  { from: 200, tradeId: "alt", name: "Orb of Alteration" },
+  { from: 500, tradeId: "jewellers", name: "Jeweller's Orb" },
+  { from: 1000, tradeId: "fusing", name: "Orb of Fusing" },
+  { from: 2000, tradeId: "chance", name: "Orb of Chance" },
+  { from: 5000, tradeId: "alch", name: "Orb of Alchemy" },
+  { from: 10000, tradeId: "chaos", name: "Chaos Orb" },
+  { from: 25000, tradeId: "exalted", name: "Exalted Orb" },
+  { from: 50000, tradeId: "divine", name: "Divine Orb" },
+  { from: 100000, tradeId: "mirror", name: "Mirror of Kalandra" },
 ];
+
+/** Сколько процентов уровня `level` (1–12) взято при `total` поисков: пройденный — 100, впереди — 0. */
+export function levelProgress(level: number, total: number): number {
+  const from = CONTRIBUTION_LEVELS[level - 1]?.from ?? 0;
+  const next = CONTRIBUTION_LEVELS[level]?.from;
+  if (next === undefined) return total >= from ? 100 : 0;
+  return Math.min(100, Math.max(0, ((total - from) / (next - from)) * 100));
+}
+
+/** Процент для подписи: 0 < x < 1 — «<1 %», иначе вниз до целого (99,6 — ещё не 100). */
+export function percentText(value: number): string {
+  if (value > 0 && value < 1) return "<1 %";
+  return `${Math.floor(value)} %`;
+}
 
 export type LevelLook = { name: string; icon: string | undefined };
 
