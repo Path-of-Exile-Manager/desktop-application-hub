@@ -28,6 +28,7 @@ mod icons;
 mod item_mods;
 mod kingsmarch;
 mod leagues;
+mod loot_filter;
 mod market;
 mod overlay;
 mod paths;
@@ -111,6 +112,7 @@ pub fn run() {
             // After the dataset, prices and sync it writes the boss journal through.
             farm_log::start(app.handle());
             stash::start(app.handle(), &app.state::<paths::AppPaths>());
+            loot_filter::start(app.handle(), &app.state::<paths::AppPaths>());
             market::start(app.handle());
             updater::start(app.handle(), &app_root);
             app.manage(appraise::LastAppraisal::default());
@@ -184,6 +186,13 @@ pub fn run() {
             hideout::hideouts_delete,
             hideout::hideouts_download,
             hideout::hideouts_reveal,
+            loot_filter::loot_filter_status,
+            loot_filter::loot_filter_check,
+            loot_filter::loot_filter_configure,
+            loot_filter::loot_filter_plan,
+            loot_filter::loot_filter_install,
+            loot_filter::loot_filter_open_folder,
+            loot_filter::loot_filter_open_filterblade,
             leagues::leagues_status,
             leagues::leagues_refresh,
             prices::prices_status,

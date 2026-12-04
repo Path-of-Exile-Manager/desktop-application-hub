@@ -140,33 +140,7 @@ fn prefix(game: Game) -> &'static str {
     }
 }
 
-/// `Documents\My Games\Path of Exile[ 2]` — туда игра выгружает хайдауты и там их ищет импорт.
-fn game_folder(game: Game) -> Option<PathBuf> {
-    let documents = documents_dir()?;
-    Some(documents.join("My Games").join(match game {
-        Game::Poe1 => "Path of Exile",
-        Game::Poe2 => "Path of Exile 2",
-    }))
-}
-
-/// Папка «Документы» (у многих перенесена в OneDrive), по известной папке Windows.
-#[cfg(windows)]
-fn documents_dir() -> Option<PathBuf> {
-    use windows::Win32::System::Com::CoTaskMemFree;
-    use windows::Win32::UI::Shell::{FOLDERID_Documents, SHGetKnownFolderPath, KF_FLAG_DEFAULT};
-    // SAFETY: the returned buffer is read once and freed with CoTaskMemFree, as the API requires.
-    unsafe {
-        let path = SHGetKnownFolderPath(&FOLDERID_Documents, KF_FLAG_DEFAULT, None).ok()?;
-        let text = path.to_string().ok();
-        CoTaskMemFree(Some(path.0 as *const core::ffi::c_void));
-        text.map(PathBuf::from)
-    }
-}
-
-#[cfg(not(windows))]
-fn documents_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Documents"))
-}
+use crate::paths::game_folder;
 
 /// Имя файла из названия: без символов, запрещённых Windows; занято — с номером.
 fn free_file_name(folder: &Path, name: &str) -> PathBuf {
