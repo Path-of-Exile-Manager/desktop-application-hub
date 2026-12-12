@@ -132,7 +132,7 @@ export function RowList({
   );
 }
 
-function StageRow({
+export function StageRow({
   row,
   league,
   manual,

@@ -17,6 +17,7 @@ use crate::appraise::{PriceMatch, appraise_item};
 use crate::dataset::model::{CatalogItem, ItemKind};
 use crate::dataset::{Catalog, DatasetService};
 use crate::game::Game;
+use crate::poe2::catalog::Poe2GemDetails;
 use crate::prices::{Price, PricesService};
 use crate::trade::item_search::gem_spec;
 use crate::trade::matcher::match_item;
@@ -64,6 +65,8 @@ pub struct PobStageRow {
     /// Входит в сумму этапа: выключенные камни и связки — нет.
     pub counted: bool,
     pub catalog_item: Option<CatalogItem>,
+    /// Камень PoE2 по справочнику: тип, описание, статы (модалка умения); у PoE1 нет.
+    pub poe2_gem: Option<Poe2GemDetails>,
     pub variant_key: Option<String>,
     pub price: Option<Price>,
     pub price_match: Option<PriceMatch>,
@@ -236,6 +239,7 @@ fn item_row(catalog: &Catalog, prices: &dyn Fn(&str) -> Vec<Price>, stats: Optio
         mods_unavailable,
         counted: true,
         catalog_item: appraisal.catalog_item,
+        poe2_gem: None,
         variant_key: appraisal.variant_key,
         price,
         price_match,
@@ -264,6 +268,7 @@ fn gem_row(catalog: &Catalog, prices: &dyn Fn(&str) -> Vec<Price>, gem: &PobGem,
         counted: row.enabled,
         gem: Some(row),
         catalog_item: appraisal.catalog_item,
+        poe2_gem: None,
         variant_key: appraisal.variant_key,
         price: appraisal.price,
         price_match: appraisal.price_match,

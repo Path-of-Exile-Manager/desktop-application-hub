@@ -3,6 +3,7 @@ import type { CatalogItem } from "./CatalogItem";
 import type { PobGemRow } from "./PobGemRow";
 import type { PobItem } from "./PobItem";
 import type { PobSection } from "./PobSection";
+import type { Poe2GemDetails } from "./Poe2GemDetails";
 import type { Price } from "./Price";
 import type { PriceMatch } from "./PriceMatch";
 import type { TradeSearchSpec } from "./TradeSearchSpec";
@@ -23,7 +24,11 @@ slot: string, item: PobItem | null, gem: PobGemRow | null,
 /**
  * Входит в сумму этапа: выключенные камни и связки — нет.
  */
-counted: boolean, catalogItem: CatalogItem | null, variantKey: string | null, price: Price | null, priceMatch: PriceMatch | null, 
+counted: boolean, catalogItem: CatalogItem | null, 
+/**
+ * Камень PoE2 по справочнику: тип, описание, статы (модалка умения); у PoE1 нет.
+ */
+poe2Gem: Poe2GemDetails | null, variantKey: string | null, price: Price | null, priceMatch: PriceMatch | null, 
 /**
  * Что искать на сайте торговли (умолчания ядра): тип, моды с MIN/MAX, сокеты, осквернение.
  * Моды — только при `trade-stats.json` в наборе. Правки интерфейса — по `trade_query`.

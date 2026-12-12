@@ -45,6 +45,49 @@ pub struct Poe2ItemDetails {
     pub stack_size: Option<u32>,
     /// Что делает валюта.
     pub description: Option<String>,
+    /// Только у камней; в наборах до данных камней поля нет.
+    #[serde(default)]
+    pub gem: Option<Poe2GemDetails>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+#[ts(export)]
+pub enum Poe2GemType {
+    Active,
+    /// Постоянные умения с резервом духа, в том числе мета-камни.
+    Spirit,
+    Support,
+    #[serde(other)]
+    Unknown,
+}
+
+/// Камень по RePoE `skill_gems` и `skills`; тексты английские.
+#[derive(Debug, Clone, Deserialize, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Poe2GemDetails {
+    #[serde(rename = "type")]
+    pub gem_type: Poe2GemType,
+    /// `R`, `G`, `B`, `W`.
+    pub color: String,
+    #[serde(default)]
+    pub tags: Vec<String>,
+    /// Поддержка родословной: уникальная, со своей ценой.
+    #[serde(default)]
+    pub lineage: bool,
+    /// Уровень неогранённого камня, из которого он вырезается; 0 — нет.
+    #[serde(default)]
+    pub tier: u32,
+    /// Что делает умение или что поддерживает поддержка.
+    pub description: Option<String>,
+    /// Строки, не зависящие от уровня: эффект поддержки, постоянные статы умения.
+    #[serde(default)]
+    pub stats: Vec<String>,
+    /// Сколько духа резервирует постоянное умение.
+    pub spirit: Option<u32>,
+    /// Множитель стоимости у поддержки, % (100 — без изменения).
+    pub cost_multiplier: Option<u32>,
 }
 
 /// Запись справочника PoE2 (`items.json` набора PoE2).

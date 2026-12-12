@@ -9,7 +9,7 @@ use pob_parser::{PobBuild, PobGame, PobGem, PobItem, PobModKind, PobRarity};
 use tauri::{AppHandle, Manager};
 
 use super::appraise::appraise_item;
-use super::catalog::{Poe2Catalog, Poe2CatalogItem, Poe2ItemKind};
+use super::catalog::{Poe2Catalog, Poe2CatalogItem, Poe2GemType, Poe2ItemKind};
 use super::dataset::Poe2DatasetService;
 use super::trade::{appraisal_spec, variant_spec};
 use crate::appraise::PriceMatch;
@@ -105,6 +105,7 @@ fn item_row(catalog: &Poe2Catalog, prices: &dyn Fn(&str) -> Vec<Price>, item: &P
         mods_unavailable,
         counted: true,
         catalog_item: appraisal.catalog_item.as_ref().map(as_catalog_item),
+        poe2_gem: None,
         variant_key: appraisal.variant_key,
         price,
         price_match,
@@ -125,6 +126,7 @@ fn empty_row(item: &PobItem, section: PobSection, slot: &str, key: String, note:
         mods_unavailable: 0,
         counted: true,
         catalog_item: None,
+        poe2_gem: None,
         variant_key: None,
         price: None,
         price_match: None,
@@ -171,6 +173,7 @@ fn gem_row(catalog: &Poe2Catalog, prices: &dyn Fn(&str) -> Vec<Price>, gem: &Pob
         counted: row.enabled,
         gem: Some(row),
         catalog_item: entry.map(as_catalog_item),
+        poe2_gem: entry.and_then(|e| e.details.gem.clone()),
         variant_key: entry.map(|_| String::new()),
         price,
         price_match,
@@ -287,8 +290,18 @@ fn as_catalog_item(entry: &Poe2CatalogItem) -> CatalogItem {
         Poe2ItemKind::Flask | Poe2ItemKind::Charm => (ItemKind::Flask, ItemDetails::Flask { tags }),
         Poe2ItemKind::Jewel => (ItemKind::Jewel, ItemDetails::Jewel { tags }),
         Poe2ItemKind::Gem | Poe2ItemKind::UncutGem => {
-            let is_support = tags.iter().any(|t| t.eq_ignore_ascii_case("support"));
-            (ItemKind::Gem, ItemDetails::Gem { is_support, color: GemColor::White, max_level: 20, tags })
+            // Тег поддержки в PoE2 — `support_gem`; надёжнее класс или данные камня.
+            let is_support = entry.details.gem.as_ref().map_or_else(
+                || entry.class_id == "Support Skill Gem" || tags.iter().any(|t| t.eq_ignore_ascii_case("support_gem")),
+                |g| g.gem_type == Poe2GemType::Support,
+            );
+            let color = match entry.details.gem.as_ref().map(|g| g.color.as_str()) {
+                Some("R") => GemColor::Red,
+                Some("G") => GemColor::Green,
+                Some("B") => GemColor::Blue,
+                _ => GemColor::White,
+            };
+            (ItemKind::Gem, ItemDetails::Gem { is_support, color, max_level: 20, tags })
         }
         Poe2ItemKind::Waystone => (ItemKind::Map, ItemDetails::Map { tier: None }),
         _ => (ItemKind::Other, ItemDetails::Other),

@@ -18,6 +18,7 @@ import { Portrait } from "./parts";
 import { pageLabel, type ShareAction } from "./share";
 import { ItemCard } from "./ItemCard";
 import { GemsTab } from "./GemsTab";
+import { SkillsTab } from "./SkillsTab";
 import { TrackingBar } from "./TrackingBar";
 import { PlannerBar } from "./PlannerPanel";
 import { rowPrice, RowList } from "./StageRows";
@@ -209,6 +210,18 @@ export function BuildView({ record, group, onBack, onShare }: { record: PobBuild
             />
             {!computed ? (
               <Skeleton className="mt-4 h-40 w-full" />
+            ) : section === "gems" && game === "poe2" ? (
+              <SkillsTab
+                build={build}
+                rows={computed.stage.rows}
+                skillSet={computed.skill}
+                league={computed.stage.league}
+                manual={manual}
+                onManual={setManual}
+                overrides={overrides}
+                onOpen={setCard}
+                market={market}
+              />
             ) : section === "gems" ? (
               <GemsTab
                 build={build}

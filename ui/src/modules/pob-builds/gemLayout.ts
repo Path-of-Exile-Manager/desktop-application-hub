@@ -84,6 +84,7 @@ export function gemColor(row: PobStageRow): SocketColor | null {
 }
 
 export function isSupport(row: PobStageRow): boolean {
+  if (row.poe2Gem) return row.poe2Gem.type === "SUPPORT";
   const d = row.catalogItem?.details;
   return d?.kind === "GEM" ? d.isSupport : (row.gem?.gem.gemId?.includes("/Support") ?? false);
 }
