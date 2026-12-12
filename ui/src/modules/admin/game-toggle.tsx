@@ -1,17 +1,35 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { SegmentedControl } from "@/design-system";
 import { GAME_LABEL, useCurrentGame, type Game } from "@/app/current-game";
 import { useAdminConnection } from "./connection";
+import { useAdminSettings } from "./store";
 
-// Общее для разделов «Пул поисков» и «Хайдауты»: своя игра раздела (по умолчанию — игра приложения)
-// и проверка права текущего админа для кнопок.
+// Общее для разделов с переключателем игры («Пул поисков», «Хайдауты», «Несопоставленные»): своя игра
+// раздела (по умолчанию — игра приложения) и проверка права текущего админа для кнопок.
 
 export type { Game };
 
-/** Игра раздела: с игры приложения, дальше переключается внутри раздела. */
-export function useSectionGame() {
+/** Игра, с которой открыть раздел (переход со «Сводки»); её забирает useSectionGame этого раздела. */
+let requested: { section: string; game: Game } | null = null;
+
+/** Открыть раздел сразу с выбранной игрой. */
+export function openSectionWithGame(section: string, game: Game) {
+  requested = { section, game };
+  useAdminSettings.getState().setSection(section);
+}
+
+/**
+ * Игра раздела: с игры приложения (или с той, что задал openSectionWithGame для `section`), дальше
+ * переключается внутри раздела.
+ */
+export function useSectionGame(section?: string) {
   const appGame = useCurrentGame();
-  return useState<Game>(appGame);
+  const state = useState<Game>(() => (section && requested?.section === section ? requested.game : appGame));
+  // Сбрасываем после монтирования, не в инициализаторе: StrictMode вызывает его дважды.
+  useEffect(() => {
+    if (section && requested?.section === section) requested = null;
+  }, [section]);
+  return state;
 }
 
 export function GameToggle({ value, onChange }: { value: Game; onChange: (game: Game) => void }) {

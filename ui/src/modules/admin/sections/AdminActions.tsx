@@ -29,7 +29,9 @@ const ACTIONS: Record<string, string> = {
   "craft_tracking.update": "Крафт кластеров в лиге",
   "poe2_league.update_kind": "Вид лиги PoE 2",
   "price_unmatched.resolve": "Строка цены привязана к предмету",
+  "poe2_price_unmatched.resolve": "Строка цены PoE 2 привязана к предмету",
   "price_settings.update": "Пороги цены изменены",
+  "poe2_price_settings.update": "Пороги цены PoE 2 изменены",
   "map_search.set_token": "Токен поиска карт",
   "app_release.update": "Флаги релиза приложения",
   "loot_filter_release.update": "Релиз лут-фильтра",
@@ -79,7 +81,11 @@ function detailsText({ action, details: d }: AdminAction): string | null {
       return d.kindOverride == null ? "поправка снята" : `вид: ${String(d.kindOverride)}`;
     case "hideout.delete":
     case "price_unmatched.resolve":
+    case "poe2_price_unmatched.resolve":
       return typeof d.name === "string" ? `«${d.name}»` : null;
+    case "price_settings.update":
+    case "poe2_price_settings.update":
+      return priceSettingsText(d);
     case "map_search.set_token":
       return `${String(d.language)}: ${d.token == null ? "сброшен" : String(d.token)}`;
     case "job.restart":
@@ -91,6 +97,25 @@ function detailsText({ action, details: d }: AdminAction): string | null {
     }
   }
   return plain(d);
+}
+
+const SETTING_SOURCE: Record<string, string> = {
+  ninjaMaxAgeMinutes: "poe.ninja",
+  watchMaxAgeMinutes: "poe.watch",
+  tftMaxAgeMinutes: "TFT",
+  scoutMaxAgeMinutes: "poe2scout",
+};
+
+/** Пороги цены: «объявлений от 5 · poe.ninja 180 мин · …»; незнакомые поля — как есть. */
+function priceSettingsText(d: Record<string, unknown>): string | null {
+  const { minListings, ...rest } = d;
+  const parts = [minListings != null ? `объявлений от ${String(minListings)}` : null];
+  const other: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(rest)) {
+    if (SETTING_SOURCE[key]) parts.push(`${SETTING_SOURCE[key]} ${String(value)} мин`);
+    else other[key] = value;
+  }
+  return [...parts, plain(other)].filter(Boolean).join(" · ") || null;
 }
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;

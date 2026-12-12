@@ -13,6 +13,8 @@ const items = [
   { actor: me, action: "user.block", target: "u4", details: { displayName: "chaos_flipper" }, createdAt: ago(300) },
   { actor: zana, action: "hideout.hide", target: "poe1/1842", details: {}, createdAt: ago(610) },
   { actor: me, action: "loot_filter_release.update", target: "poe2/0.6.3", details: { held: true }, createdAt: ago(1500) },
+  { actor: me, action: "poe2_price_unmatched.resolve", target: "SCOUT/omen-of-light", details: { name: "Omen of Light", itemId: "base:Metadata/Items/Currency/CurrencyOmenOfLight" }, createdAt: ago(1800) },
+  { actor: me, action: "poe2_price_settings.update", target: "poe2.price_settings", details: { minListings: 5, ninjaMaxAgeMinutes: 180, scoutMaxAgeMinutes: 240, watchMaxAgeMinutes: 180 }, createdAt: ago(2400) },
   { actor: zana, action: "price_unmatched.resolve", target: "NINJA/headhunter-leather-belt", details: { name: "Headhunter", itemId: "unique:Headhunter:Metadata/Items/Belts/Belt3" }, createdAt: ago(2900) },
   { actor: null, action: "map_search.set_token", target: "map:reflect-elemental", details: { kind: "MOD", language: "ru", token: "отраж.*стих" }, createdAt: ago(4400) },
   {
@@ -22,7 +24,7 @@ const items = [
     details: { game: "poe1", since: ago(7200), until: ago(6000), rejected: 14, recomputed: 6 },
     createdAt: ago(5800),
   },
-  { actor: zana, action: "price_settings.update", target: "price_settings", details: { minListings: 5, freshHours: 6, ignoreLowConfidence: true }, createdAt: ago(8800) },
+  { actor: zana, action: "price_settings.update", target: "price_settings", details: { minListings: 5, ninjaMaxAgeMinutes: 120, watchMaxAgeMinutes: 120, tftMaxAgeMinutes: 4320 }, createdAt: ago(8800) },
   { actor: me, action: "experimental.something", target: "anything", details: { note: "неизвестное действие показывается как есть" }, createdAt: ago(12000) },
 ].map((entry, i) => ({ id: 500 - i, ...entry }));
 

@@ -27,7 +27,7 @@ import type { AdminSection } from "../sections";
 import { ActionButton, fmtAgo, fmtDate, fmtDateTime, fmtNumber, LoadError, LoadingRows, ReloadButton, SectionHeader } from "../ui";
 
 // «Лиги и цены»: какие лиги и как часто воркер опрашивает за ценами (PoE 1 и PoE 2), кластеры, вид лиги
-// PoE 2 и пороги агрегированной цены PoE 1; показ лиги пользователям, её конец и период
+// PoE 2 и пороги агрегированной цены каждой игры; показ лиги пользователям, её конец и период
 // (shared/docs/leagues-admin.md). Изменения воркер подхватывает в течение минуты.
 
 type Game = "poe1" | "poe2";
@@ -51,7 +51,8 @@ type LeagueDates = {
 };
 type Poe1League = LeagueDates & { id: string; name: string; kind: Kind; hardcore: boolean; externalIds: ExternalId[]; tracking: Tracking[]; craftTracking: boolean };
 type Poe2League = LeagueDates & { id: string; name: string; kind: Kind; guessedKind: Kind; kindOverride: Kind | null; hardcore: boolean; externalIds: ExternalId[]; tracking: Tracking[] };
-type PriceSettings = { minListings: number; ninjaMaxAgeMinutes: number; watchMaxAgeMinutes: number; tftMaxAgeMinutes: number; updatedAt: string | null };
+/** Пороги агрегированной цены: PoE 1 — ninja/watch/TFT, PoE 2 — ninja/scout/watch (значения в exalted). */
+type PriceSettings = Partial<Record<SettingKey, number>> & { updatedAt: string | null };
 
 const PERMISSION = "prices.manage";
 
@@ -111,7 +112,7 @@ function LeaguesSection() {
         }
       />
       {game === "poe1" ? <Poe1Leagues /> : <Poe2Leagues />}
-      {game === "poe1" && <PriceSettingsCard />}
+      <PriceSettingsCard key={game} game={game} />
     </>
   );
 }
@@ -600,28 +601,38 @@ function KindSelect({ league, onChanged }: { league: Poe2League; onChanged: () =
   );
 }
 
-type SettingKey = Exclude<keyof PriceSettings, "updatedAt">;
+type SettingKey = "minListings" | "ninjaMaxAgeMinutes" | "watchMaxAgeMinutes" | "tftMaxAgeMinutes" | "scoutMaxAgeMinutes";
+type Setting = { key: SettingKey; label: string; hint: string; min: number; max: number };
 
-const SETTINGS: { key: SettingKey; label: string; hint: string; min: number; max: number }[] = [
-  { key: "minListings", label: "Минимум объявлений", hint: "Меньше — цена источника ненадёжна", min: 0, max: 1000 },
-  { key: "ninjaMaxAgeMinutes", label: "Свежесть poe.ninja, мин", hint: "Старше — не идёт в цену", min: 5, max: 43_200 },
-  { key: "watchMaxAgeMinutes", label: "Свежесть poe.watch, мин", hint: "Старше — не идёт в цену", min: 5, max: 43_200 },
-  { key: "tftMaxAgeMinutes", label: "Свежесть TFT, мин", hint: "Старше — не идёт в цену", min: 5, max: 43_200 },
-];
+const freshness = (key: SettingKey, source: string): Setting => ({ key, label: `Свежесть ${source}, мин`, hint: "Старше — не идёт в цену", min: 5, max: 43_200 });
+const MIN_LISTINGS: Setting = { key: "minListings", label: "Минимум объявлений", hint: "Меньше — цена источника ненадёжна", min: 0, max: 1000 };
 
-const toDraft = (s: PriceSettings) => Object.fromEntries(SETTINGS.map(({ key }) => [key, String(s[key])])) as Record<SettingKey, string>;
+/** Поля и ручка порогов игры: у PoE 2 свои источники (poe2scout вместо TFT). */
+const PRICE_SETTINGS: Record<Game, { path: string; fields: Setting[] }> = {
+  poe1: {
+    path: "/v1/price-settings",
+    fields: [MIN_LISTINGS, freshness("ninjaMaxAgeMinutes", "poe.ninja"), freshness("watchMaxAgeMinutes", "poe.watch"), freshness("tftMaxAgeMinutes", "TFT")],
+  },
+  poe2: {
+    path: "/v1/poe2/price-settings",
+    fields: [MIN_LISTINGS, freshness("ninjaMaxAgeMinutes", "poe.ninja"), freshness("scoutMaxAgeMinutes", "poe2scout"), freshness("watchMaxAgeMinutes", "poe.watch")],
+  },
+};
 
-/** Пороги агрегированной цены PoE 1 (PUT заменяет все сразу); действуют со следующего импорта. */
-function PriceSettingsCard() {
+const toDraft = (fields: Setting[], s: PriceSettings) => Object.fromEntries(fields.map(({ key }) => [key, String(s[key])])) as Record<SettingKey, string>;
+
+/** Пороги агрегированной цены игры (PUT заменяет все сразу); действуют со следующего импорта. */
+function PriceSettingsCard({ game }: { game: Game }) {
+  const { path: settingsPath, fields } = PRICE_SETTINGS[game];
   const canEdit = useCanEdit();
-  const { data, error, reload } = useAdminQuery(() => adminGet<PriceSettings>("/v1/price-settings"), "price-settings");
+  const { data, error, reload } = useAdminQuery(() => adminGet<PriceSettings>(settingsPath), `price-settings-${game}`);
   const [draft, setDraft] = useState<Record<SettingKey, string> | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (data) setDraft(toDraft(data));
-  }, [data]);
+    if (data) setDraft(toDraft(fields, data));
+  }, [data, fields]);
 
-  const parsed = draft && SETTINGS.map((f) => ({ ...f, value: Number(draft[f.key]), text: draft[f.key] }));
+  const parsed = draft && fields.map((f) => ({ ...f, value: Number(draft[f.key]), text: draft[f.key] }));
   const invalid = (f: NonNullable<typeof parsed>[number]) => f.text.trim() === "" || !Number.isInteger(f.value) || f.value < f.min || f.value > f.max;
   const dirty = !!(data && parsed?.some((f) => f.value !== data[f.key] || f.text.trim() === ""));
   const valid = !!parsed?.every((f) => !invalid(f));
@@ -630,7 +641,7 @@ function PriceSettingsCard() {
     if (!parsed) return;
     setBusy(true);
     const body = Object.fromEntries(parsed.map((f) => [f.key, f.value]));
-    const ok = await runAction(() => adminCall("PUT", "/v1/price-settings", { body }), "Пороги сохранены", toast);
+    const ok = await runAction(() => adminCall("PUT", settingsPath, { body }), `Пороги ${game === "poe1" ? "PoE 1" : "PoE 2"} сохранены`, toast);
     setBusy(false);
     if (ok) reload();
   };
@@ -638,7 +649,7 @@ function PriceSettingsCard() {
   return (
     <Card>
       <CardHeader
-        title="Пороги цены PoE 1"
+        title={`Пороги цены ${game === "poe1" ? "PoE 1" : "PoE 2"}`}
         aside={data && <span title={fmtDateTime(data.updatedAt)}>{data.updatedAt ? `сохранено ${fmtAgo(data.updatedAt)}` : "по умолчанию"}</span>}
       />
       {error && !data ? (
@@ -676,7 +687,7 @@ function PriceSettingsCard() {
             <span className="text-label text-text-secondary">Какие значения источников идут в цену клиента · со следующего импорта</span>
             <span className="flex items-center gap-2">
               {dirty && (
-                <Button variant="ghost" icon={Undo2} disabled={busy} onClick={() => data && setDraft(toDraft(data))}>
+                <Button variant="ghost" icon={Undo2} disabled={busy} onClick={() => data && setDraft(toDraft(fields, data))}>
                   Отменить
                 </Button>
               )}

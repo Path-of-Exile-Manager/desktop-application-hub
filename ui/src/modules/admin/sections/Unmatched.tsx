@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { CircleCheck, Link2, SearchX, Unlink } from "lucide-react";
 import { Badge, Button, Card, Checkbox, cx, Dialog, EmptyState, Input, Pagination, SearchInput, Select, Skeleton, StatusBadge, toast } from "@/design-system";
+import { GAME_LABEL } from "@/app/current-game";
 import { adminCall, adminGet, runAction, useAdminQuery } from "../api";
 import { hasPermission, useAdminConnection } from "../connection";
+import { GameToggle, useSectionGame, type Game } from "../game-toggle";
 import type { AdminSection } from "../sections";
 import { fmtAgo, fmtDateTime, fmtNumber, LoadError, LoadingRows, ReloadButton, SectionHeader } from "../ui";
 
-// «Несопоставленные строки»: строки источников цен PoE 1, которых не нашлось в справочнике (самые частые
-// первыми). «Привязать» — выбрать предмет поиском по справочнику; цена появится со следующего импорта.
+// «Несопоставленные строки»: строки источников цен PoE 1 или PoE 2, которых не нашлось в справочнике игры
+// (самые частые первыми). «Привязать» — выбрать предмет поиском по справочнику; цена появится со
+// следующего импорта.
 
-type Source = "NINJA" | "WATCH" | "TFT";
+type Source = "NINJA" | "WATCH" | "TFT" | "SCOUT";
 type Line = {
   source: Source;
   externalId: string;
@@ -27,16 +30,30 @@ type Item = { id: string; nameEn: string; nameRu: string | null; kind: string; c
 const PERMISSION = "prices.manage";
 const PAGE_SIZE = 50;
 
-const SOURCE_LABEL: Record<string, string> = { NINJA: "poe.ninja", WATCH: "poe.watch", TFT: "TFT" };
+/** Ручки и источники игры: у PoE 2 свои таблицы, справочник и poe2scout вместо TFT. */
+const GAME_API: Record<Game, { list: string; resolve: string; items: string; sources: Source[] }> = {
+  poe1: { list: "/v1/price-unmatched", resolve: "/v1/price-unmatched/resolve", items: "/v1/items", sources: ["NINJA", "WATCH", "TFT"] },
+  poe2: { list: "/v1/poe2/price-unmatched", resolve: "/v1/poe2/price-unmatched/resolve", items: "/v1/poe2/items", sources: ["NINJA", "SCOUT", "WATCH"] },
+};
+
+const SOURCE_LABEL: Record<string, string> = { NINJA: "poe.ninja", WATCH: "poe.watch", TFT: "TFT", SCOUT: "poe2scout" };
+/** Виды предметов обеих игр (ItemKind и Poe2ItemKind). */
 const KIND_LABEL: Record<string, string> = {
   EQUIPMENT: "снаряжение",
   FLASK: "флакон",
   TINCTURE: "настойка",
+  CHARM: "оберег",
   JEWEL: "самоцвет",
   GEM: "камень",
+  UNCUT_GEM: "неогранённый камень",
   CURRENCY: "валюта",
+  OMEN: "знамение",
+  AUGMENT: "руна / ядро души",
   FRAGMENT: "фрагмент",
   MAP: "карта",
+  WAYSTONE: "путевой камень",
+  TABLET: "табличка",
+  RELIC: "реликвия",
   CARD: "гадальная карта",
   OTHER: "другое",
 };
@@ -56,6 +73,8 @@ function useDebounced<T>(value: T, ms = 350): T {
 
 function UnmatchedSection() {
   const canEdit = useAdminConnection((s) => hasPermission(s.connection, PERMISSION));
+  const [game, setGame] = useSectionGame("unmatched");
+  const api = GAME_API[game];
   const [source, setSource] = useState<"all" | Source>("all");
   const [searchText, setSearchText] = useState("");
   const [categoryText, setCategoryText] = useState("");
@@ -66,12 +85,12 @@ function UnmatchedSection() {
   const category = useDebounced(categoryText.trim());
 
   const filters = { source: source === "all" ? undefined : source, category: category || undefined, search: search || undefined, includeResolved: includeResolved || undefined };
-  const signature = JSON.stringify(filters);
-  // Новый фильтр — с первой страницы (страница помнит, к какому фильтру относится).
+  const signature = JSON.stringify([game, filters]);
+  // Новый фильтр или игра — с первой страницы (страница помнит, к какому фильтру относится).
   const page = pageState.signature === signature ? pageState.page : 1;
   const setPage = (p: number) => setPageState({ signature, page: p });
   const { data, error, loading, reload } = useAdminQuery(
-    () => adminGet<Page>("/v1/price-unmatched", { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
+    () => adminGet<Page>(api.list, { ...filters, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }),
     `${signature}#${page}`,
   );
   const filtered = source !== "all" || !!search || !!category || includeResolved;
@@ -80,8 +99,20 @@ function UnmatchedSection() {
     <>
       <SectionHeader
         title="Несопоставленные строки"
-        description={data ? `${fmtNumber(data.total)} строк · привязка действует со следующего импорта` : "Строки цен без предмета в справочнике"}
-        actions={<ReloadButton onClick={reload} loading={loading} />}
+        description={data ? `${GAME_LABEL[game]}: ${fmtNumber(data.total)} строк · привязка действует со следующего импорта` : "Строки цен без предмета в справочнике"}
+        actions={
+          <>
+            <GameToggle
+              value={game}
+              onChange={(g) => {
+                setGame(g);
+                // У игр разные источники: TFT нет в PoE 2, poe2scout — в PoE 1.
+                setSource("all");
+              }}
+            />
+            <ReloadButton onClick={reload} loading={loading} />
+          </>
+        }
       />
       <div className="flex flex-wrap items-center gap-3">
         <Select
@@ -89,7 +120,7 @@ function UnmatchedSection() {
           value={source}
           onValueChange={(v) => setSource(v as "all" | Source)}
           className="w-44"
-          options={[{ value: "all", label: "Все источники" }, ...(["NINJA", "WATCH", "TFT"] as Source[]).map((s) => ({ value: s, label: SOURCE_LABEL[s] }))]}
+          options={[{ value: "all", label: "Все источники" }, ...api.sources.map((s) => ({ value: s, label: SOURCE_LABEL[s] }))]}
         />
         <SearchInput value={searchText} onValueChange={setSearchText} placeholder="Название" label="Поиск по названию" className="w-64" />
         <Input value={categoryText} onChange={(e) => setCategoryText(e.target.value)} placeholder="Категория" aria-label="Категория источника" className="w-40" spellCheck={false} />
@@ -150,13 +181,14 @@ function UnmatchedSection() {
           {data.total > PAGE_SIZE && <Pagination page={page} pageSize={PAGE_SIZE} total={data.total} onPageChange={setPage} />}
         </>
       )}
-      {resolving && <ResolveDialog line={resolving} onClose={() => setResolving(null)} onDone={reload} />}
+      {resolving && <ResolveDialog game={game} line={resolving} onClose={() => setResolving(null)} onDone={reload} />}
     </>
   );
 }
 
-/** Поиск предмета в справочнике (английское или русское имя) и привязка к нему строки. */
-function ResolveDialog({ line, onClose, onDone }: { line: Line; onClose: () => void; onDone: () => void }) {
+/** Поиск предмета в справочнике игры (английское или русское имя) и привязка к нему строки. */
+function ResolveDialog({ game, line, onClose, onDone }: { game: Game; line: Line; onClose: () => void; onDone: () => void }) {
+  const api = GAME_API[game];
   const [text, setText] = useState(line.name);
   const term = useDebounced(text.trim(), 300);
   const [found, setFound] = useState<{ term: string; items: Item[] | null; error: string | null }>({ term: "", items: null, error: null });
@@ -167,17 +199,17 @@ function ResolveDialog({ line, onClose, onDone }: { line: Line; onClose: () => v
   useEffect(() => {
     if (term.length < 2) return;
     const id = ++seq.current;
-    adminGet<Item[]>("/v1/items", { search: term, limit: 30 }).then(
+    adminGet<Item[]>(api.items, { search: term, limit: 30 }).then(
       (items) => id === seq.current && setFound({ term, items, error: null }),
       (e: unknown) => id === seq.current && setFound({ term, items: null, error: e instanceof Error ? e.message : String(e) }),
     );
-  }, [term]);
+  }, [term, api.items]);
 
   const resolve = async () => {
     if (!picked) return;
     setBusy(true);
     const ok = await runAction(
-      () => adminCall("POST", "/v1/price-unmatched/resolve", { body: { source: line.source, externalId: line.externalId, itemId: picked.id } }),
+      () => adminCall("POST", api.resolve, { body: { source: line.source, externalId: line.externalId, itemId: picked.id } }),
       `«${line.name}» → ${picked.nameEn}`,
       toast,
     );
@@ -201,7 +233,7 @@ function ResolveDialog({ line, onClose, onDone }: { line: Line; onClose: () => v
             {line.baseType && <span className="text-text-secondary"> · {line.baseType}</span>}
           </span>
           <span className="truncate font-mono text-caption">
-            {SOURCE_LABEL[line.source]} · {line.category} · {line.externalId}
+            {GAME_LABEL[game]} · {SOURCE_LABEL[line.source]} · {line.category} · {line.externalId}
           </span>
         </span>
       }
@@ -277,6 +309,6 @@ export const section: AdminSection = {
   icon: Unlink,
   order: 60,
   permission: PERMISSION,
-  keywords: "несопоставленные строки цены справочник привязать unmatched",
+  keywords: "несопоставленные строки цены справочник привязать unmatched poe2 poe2scout",
   component: UnmatchedSection,
 };

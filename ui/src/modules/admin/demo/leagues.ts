@@ -182,6 +182,8 @@ const poe2 = [
 ];
 
 let settings = { minListings: 5, ninjaMaxAgeMinutes: 120, watchMaxAgeMinutes: 120, tftMaxAgeMinutes: 4320, updatedAt: ago(60 * 24 * 3) as string | null };
+// PoE 2: пока ничего не сохраняли — значения воркера по умолчанию.
+let poe2Settings = { minListings: 5, ninjaMaxAgeMinutes: 180, scoutMaxAgeMinutes: 180, watchMaxAgeMinutes: 180, updatedAt: null as string | null };
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 const body = (options: { body?: unknown }) => (options.body ?? {}) as Record<string, unknown>;
@@ -253,6 +255,15 @@ export const routes: DemoRoute[] = [
     reply: (_m, o) => {
       settings = { ...settings, ...(body(o) as Partial<typeof settings>), updatedAt: new Date().toISOString() };
       return { ...settings };
+    },
+  },
+  { method: "GET", path: /^\/v1\/poe2\/price-settings$/, reply: () => ({ ...poe2Settings }) },
+  {
+    method: "PUT",
+    path: /^\/v1\/poe2\/price-settings$/,
+    reply: (_m, o) => {
+      poe2Settings = { ...poe2Settings, ...(body(o) as Partial<typeof poe2Settings>), updatedAt: new Date().toISOString() };
+      return { ...poe2Settings };
     },
   },
 ];

@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { House, RotateCcw, Timer } from "lucide-react";
-import { Badge, Card, cx, StatusBadge, Tooltip, type Status } from "@/design-system";
+import { Badge, Card, cx, SegmentedControl, StatusBadge, Tooltip, type Status } from "@/design-system";
+import { GAME_LABEL, type Game } from "@/app/current-game";
 import { adminCall, adminGet, path, useAdminQuery } from "../api";
 import type { AdminSection } from "../sections";
 import { ActionButton, fmtAgo, fmtDateTime, LoadError, LoadingRows, ReloadButton, SectionHeader } from "../ui";
@@ -17,6 +19,17 @@ type Job = {
   /** Старый api-admin поля не отдаёт. */
   homeOnly?: boolean;
 };
+
+type GameFilter = "all" | Game;
+
+/** Задачи без префикса `poe2-`, которые работают на обе игры: видны и в PoE 1, и в PoE 2. */
+const SHARED_JOBS = new Set(["app-releases-sync", "sync-purge", "hideout-files-gc", "loot-filter-sync", "pool-contribution-ranks"]);
+
+/** Игра задачи: `poe2-…` — PoE 2, общие — обе, остальные — PoE 1. */
+function jobGames(name: string): Game[] {
+  if (name.startsWith("poe2-")) return ["poe2"];
+  return SHARED_JOBS.has(name) ? ["poe1", "poe2"] : ["poe1"];
+}
 
 const STATUS: Record<NonNullable<Job["lastStatus"]>, { status: Status; label: string }> = {
   RUNNING: { status: "info", label: "идёт" },
@@ -77,15 +90,31 @@ function JobRow({ job, onDone }: { job: Job; onDone: () => void }) {
 
 function JobsSection() {
   const { data, error, loading, reload } = useAdminQuery(() => adminGet<Job[]>("/v1/jobs"), "jobs");
-  const server = (data ?? []).filter((j) => !j.homeOnly);
-  const home = (data ?? []).filter((j) => j.homeOnly);
+  const [game, setGame] = useState<GameFilter>("all");
+  const shown = (data ?? []).filter((j) => game === "all" || jobGames(j.name).includes(game));
+  const server = shown.filter((j) => !j.homeOnly);
+  const home = shown.filter((j) => j.homeOnly);
   const failed = server.filter((j) => j.lastStatus === "FAILED").length;
   return (
     <>
       <SectionHeader
         title="Задачи воркера"
         description={data ? `${server.length} задач${failed ? ` · с ошибкой: ${failed}` : ""} · «Перезапустить» — воркер запустит задачу в течение минуты` : undefined}
-        actions={<ReloadButton onClick={reload} loading={loading} />}
+        actions={
+          <>
+            <SegmentedControl<GameFilter>
+              aria-label="Игра"
+              value={game}
+              onValueChange={setGame}
+              options={[
+                { value: "all", label: "Все" },
+                { value: "poe1", label: GAME_LABEL.poe1 },
+                { value: "poe2", label: GAME_LABEL.poe2 },
+              ]}
+            />
+            <ReloadButton onClick={reload} loading={loading} />
+          </>
+        }
       />
       {error && <LoadError error={error} onRetry={reload} />}
       {!data ? (

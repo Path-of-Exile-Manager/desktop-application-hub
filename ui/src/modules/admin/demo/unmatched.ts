@@ -63,47 +63,71 @@ const catalog = [
   { id: "base:Metadata/Items/Currency/OmenOfTheAncients", nameEn: "Omen of the Ancients", nameRu: "Знамение древних", kind: "CURRENCY", classId: "StackableCurrency", unique: false, baseName: null, removed: false },
 ];
 
+// PoE 2: свои строки (источники NINJA, SCOUT, WATCH) и справочник с видами Poe2ItemKind.
+const poe2Lines: Line[] = [
+  line("SCOUT", "currency", "omen-of-light", "Omen of Light", null, 214, 9),
+  line("NINJA", "UniqueWeapons", "the-hollow-mask-twig-focus", "The Hollow Mask", "Twig Focus", 168, 7),
+  line("WATCH", "Metadata/Items/Currency/CurrencyUncutSkillGem19", "Uncut Skill Gem (Level 19)", "Uncut Skill Gem (Level 19)", null, 97, 25),
+  line("NINJA", "Runes", "greater-rune-of-the-storm", "Greater Rune of the Storm", null, 61, 7),
+  line("SCOUT", "waystones", "waystone-tier-16", "Waystone (Tier 16)", null, 33, 9, "base:Metadata/Items/MapKeys/MapKeyTier16"),
+  line("NINJA", "Charms", "thawing-charm", "Thawing Charm", null, 4, 7),
+];
+
+const poe2Catalog = [
+  { id: "base:Metadata/Items/Currency/CurrencyOmenOfLight", nameEn: "Omen of Light", nameRu: "Знамение света", kind: "OMEN", classId: "StackableCurrency", unique: false, baseName: null, removed: false },
+  { id: "unique:The Hollow Mask:Metadata/Items/Armours/Focii/FourFocus1", nameEn: "The Hollow Mask", nameRu: "Пустая маска", kind: "EQUIPMENT", classId: "Focus", unique: true, baseName: "Twig Focus", removed: false },
+  { id: "base:Metadata/Items/Currency/CurrencyUncutSkillGem19", nameEn: "Uncut Skill Gem", nameRu: "Неогранённый камень умения", kind: "UNCUT_GEM", classId: "UncutSkillGem", unique: false, baseName: null, removed: false },
+  { id: "base:Metadata/Items/SoulCores/GreaterRuneStorm", nameEn: "Greater Rune of the Storm", nameRu: "Великая руна бури", kind: "AUGMENT", classId: "SoulCore", unique: false, baseName: null, removed: false },
+  { id: "base:Metadata/Items/MapKeys/MapKeyTier16", nameEn: "Waystone (Tier 16)", nameRu: "Путевой камень (уровень 16)", kind: "WAYSTONE", classId: "Map", unique: false, baseName: null, removed: false },
+  { id: "base:Metadata/Items/Flasks/FlaskUtility4", nameEn: "Thawing Charm", nameRu: "Оберег оттаивания", kind: "CHARM", classId: "UtilityFlask", unique: false, baseName: null, removed: false },
+];
+
 const has = (text: string | null | undefined, needle: string) => !!text && text.toLowerCase().includes(needle);
 
-export const routes: DemoRoute[] = [
-  {
-    method: "GET",
-    path: /^\/v1\/price-unmatched$/,
-    reply: (_m, { query = {} }) => {
-      const needle = String(query.search ?? "").toLowerCase();
-      const category = String(query.category ?? "").toLowerCase();
-      const matching = lines.filter(
-        (l) =>
-          (!query.source || l.source === query.source) &&
-          (!category || l.category.toLowerCase() === category) &&
-          (!needle || has(l.name, needle)) &&
-          (query.includeResolved === true || query.includeResolved === "true" || !l.resolvedItemId),
-      );
-      const offset = Number(query.offset ?? 0);
-      const limit = Number(query.limit ?? 50);
-      return { items: matching.slice(offset, offset + limit), total: matching.length };
+/** Список, привязка и поиск по справочнику одной игры, как у api-admin. */
+function gameRoutes(prefix: string, lines: Line[], catalog: typeof poe2Catalog): DemoRoute[] {
+  return [
+    {
+      method: "GET",
+      path: new RegExp(`^${prefix}/price-unmatched$`),
+      reply: (_m, { query = {} }) => {
+        const needle = String(query.search ?? "").toLowerCase();
+        const category = String(query.category ?? "").toLowerCase();
+        const matching = lines.filter(
+          (l) =>
+            (!query.source || l.source === query.source) &&
+            (!category || l.category.toLowerCase() === category) &&
+            (!needle || has(l.name, needle)) &&
+            (query.includeResolved === true || query.includeResolved === "true" || !l.resolvedItemId),
+        );
+        const offset = Number(query.offset ?? 0);
+        const limit = Number(query.limit ?? 50);
+        return { items: matching.slice(offset, offset + limit), total: matching.length };
+      },
     },
-  },
-  {
-    method: "POST",
-    path: /^\/v1\/price-unmatched\/resolve$/,
-    reply: (_m, { body }) => {
-      const b = (body ?? {}) as { source?: string; externalId?: string; itemId?: string };
-      const found = lines.find((l) => l.source === b.source && l.externalId === b.externalId);
-      if (found) found.resolvedItemId = b.itemId ?? null;
-      return found ?? null;
+    {
+      method: "POST",
+      path: new RegExp(`^${prefix}/price-unmatched/resolve$`),
+      reply: (_m, { body }) => {
+        const b = (body ?? {}) as { source?: string; externalId?: string; itemId?: string };
+        const found = lines.find((l) => l.source === b.source && l.externalId === b.externalId);
+        if (found) found.resolvedItemId = b.itemId ?? null;
+        return found ?? null;
+      },
     },
-  },
-  {
-    method: "GET",
-    path: /^\/v1\/items$/,
-    reply: (_m, { query = {} }) => {
-      const needle = String(query.search ?? "").toLowerCase();
-      // Как у api-admin: точные совпадения первыми.
-      return catalog
-        .filter((i) => has(i.nameEn, needle) || has(i.nameRu, needle))
-        .sort((a, b) => Number(b.nameEn.toLowerCase() === needle) - Number(a.nameEn.toLowerCase() === needle))
-        .slice(0, Number(query.limit ?? 20));
+    {
+      method: "GET",
+      path: new RegExp(`^${prefix}/items$`),
+      reply: (_m, { query = {} }) => {
+        const needle = String(query.search ?? "").toLowerCase();
+        // Как у api-admin: точные совпадения первыми.
+        return catalog
+          .filter((i) => has(i.nameEn, needle) || has(i.nameRu, needle))
+          .sort((a, b) => Number(b.nameEn.toLowerCase() === needle) - Number(a.nameEn.toLowerCase() === needle))
+          .slice(0, Number(query.limit ?? 20));
+      },
     },
-  },
-];
+  ];
+}
+
+export const routes: DemoRoute[] = [...gameRoutes("/v1", lines, catalog), ...gameRoutes("/v1/poe2", poe2Lines, poe2Catalog)];
