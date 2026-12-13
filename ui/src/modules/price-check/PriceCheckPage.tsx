@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ClipboardPaste, ScanSearch } from "lucide-react";
+import { ClipboardPaste, Package, ScanSearch } from "lucide-react";
 import { Banner, Button, Card, CardSection, EmptyState, Hotkey, Page, toast } from "@/design-system";
 import { useShell } from "@/app/store";
 import { inputBlocked, useGameStatus } from "@/app/game";
@@ -20,6 +20,10 @@ import { EstimateCard } from "./EstimateCard";
 import type { Game } from "@/generated/Game";
 import { WeaponDamageCard } from "./WeaponDamage";
 import { BossDropButton } from "@/modules/bosses/DropButton";
+import { Poe2DamageCard } from "@/modules/poe2/item-pool/DamageCard";
+import { Poe2PoolCard } from "@/modules/poe2/item-pool/PoolCard";
+import { Poe2PoolDialog } from "@/modules/poe2/item-pool/PoolDialog";
+import { usePoe2Pool } from "@/modules/poe2/item-pool/store";
 
 /** Оценка по трейду; найденная ею выдача сразу становится лотами, если своего поиска ещё не было. */
 function useEstimateWithLots(owner: unknown, spec: TradeSearchSpec | null, league: string | undefined, live: ReturnType<typeof useLiveSearch>, game: Game) {
@@ -81,8 +85,8 @@ function CheckedItem({ appraisal }: { appraisal: Appraisal }) {
 }
 
 /**
- * Пойманный предмет PoE2: те же три колонки, поиск на trade2, цена в exalted. Урона оружия нет —
- * сравнение DPS пока только для PoE1.
+ * Пойманный предмет PoE2: те же три колонки, поиск на trade2, цена в exalted. Вместо отметки
+ * «надето» PoE1 — пул предметов: надеваемое кладётся в пул и сравнивается с ним по кнопке.
  */
 function Poe2CheckedItem({ appraisal }: { appraisal: Poe2Appraisal }) {
   const league = useCurrentLeague("poe2");
@@ -112,6 +116,8 @@ function Poe2CheckedItem({ appraisal }: { appraisal: Poe2Appraisal }) {
       <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto">
         <EstimateCard estimate={estimate} className="shrink-0" />
         <PriceCard appraisal={appraisal} game="poe2" />
+        <Poe2DamageCard appraisal={appraisal} className="shrink-0" />
+        <Poe2PoolCard appraisal={appraisal} className="shrink-0" />
       </div>
       {spec ? (
         <LotsCard live={live} className="min-w-0" />
@@ -139,6 +145,8 @@ export function PriceCheckPage() {
   const { last: appraisal, at } = current === "poe2" ? poe2 : poe1;
   const game = useGameStatus();
   const caught = at ? new Date(at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" }) : null;
+  const poolSize = usePoe2Pool((s) => s.entries.length);
+  const [poolOpen, setPoolOpen] = useState(false);
 
   function fromClipboard() {
     const fail = (e: unknown) => toast({ status: "warning", title: "Не удалось оценить", description: String(e) });
@@ -153,6 +161,11 @@ export function PriceCheckPage() {
       actions={
         <>
           {current === "poe1" && <BossDropButton itemId={poe1.last?.catalogItem?.id} />}
+          {current === "poe2" && (
+            <Button icon={Package} onClick={() => setPoolOpen(true)}>
+              Пул предметов{poolSize ? ` · ${poolSize}` : ""}
+            </Button>
+          )}
           <Button icon={ClipboardPaste} onClick={fromClipboard} disabled={!inTauri}>
             Из буфера обмена
           </Button>
@@ -179,6 +192,7 @@ export function PriceCheckPage() {
           Наведите на предмет в игре и нажмите <Hotkey keys={hotkeys.check} className="align-middle" />
         </EmptyState>
       )}
+      {poolOpen && <Poe2PoolDialog onClose={() => setPoolOpen(false)} />}
     </Page>
   );
 }

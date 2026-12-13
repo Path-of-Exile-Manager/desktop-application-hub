@@ -19,6 +19,7 @@ import {
 } from "@/design-system";
 import { PriceDisplay, PriceModePicker, usePriceMode, usePriceModeSync } from "@/app/price-mode";
 import { useEquippedWeaponSync } from "@/app/weapon";
+import { usePoe2PoolSync } from "@/modules/poe2/item-pool/store";
 import { useShell } from "@/app/store";
 import { ADMIN_MODULE_ID, DEVELOPER_MODULE_ID, PROFILE_MODULE_ID, useModules } from "@/app/modules";
 import { AccountNavButton } from "@/modules/profile/AccountNavButton";
@@ -78,6 +79,7 @@ export default function App() {
   usePricesSync();
   usePriceModeSync();
   useEquippedWeaponSync();
+  usePoe2PoolSync();
   useCaptureSync();
   useGameHotkeysSync();
   useAccountStatusSync();

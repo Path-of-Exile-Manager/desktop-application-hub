@@ -14,6 +14,9 @@ import { openSpecOnTrade } from "@/components/trade/TradeButton";
 import { IdentifiedControl, useIdentifiedChoice } from "@/components/trade/identified";
 import { WeaponDamageCompact } from "@/modules/price-check/WeaponDamage";
 import { useEquippedWeaponSync } from "@/app/weapon";
+import { Poe2OverlayPool } from "@/modules/poe2/item-pool/OverlayPool";
+import { isPoolable } from "@/modules/poe2/item-pool/model";
+import { usePoe2PoolSync } from "@/modules/poe2/item-pool/store";
 import { BossDropButton } from "@/modules/bosses/DropButton";
 import { useTradeEstimate } from "@/modules/price-check/useTradeEstimate";
 import { estimateStep } from "@/modules/price-check/EstimateCard";
@@ -40,6 +43,7 @@ export function OverlayApp() {
   useDatasetStatusSync();
   usePriceModeSync();
   useEquippedWeaponSync();
+  usePoe2PoolSync();
   const currencyIcons = useCurrencyIcons(game);
   const prices = useGamePrices(game, (s) => s);
   const priceMode = usePriceMode((p) => p.mode);
@@ -167,7 +171,11 @@ export function OverlayApp() {
               // Лига цен ядра — та же, что выбрана в шапке главного окна для этой игры.
               onOpenTrade={tradeSpec && league ? () => void openSpecOnTrade(tradeSpec, league).catch(() => undefined) : undefined}
               tradeOptions={identified.applicable && <IdentifiedControl value={identified.choice} onChange={identified.setChoice} />}
-              damage={shown.game === "poe1" && shown.appraisal.item.weapon && <WeaponDamageCompact appraisal={shown.appraisal} />}
+              damage={
+                shown.game === "poe1"
+                  ? shown.appraisal.item.weapon && <WeaponDamageCompact appraisal={shown.appraisal} />
+                  : isPoolable(shown.appraisal) && <Poe2OverlayPool appraisal={shown.appraisal} />
+              }
               dropAction={shown.game === "poe1" && <BossDropButton itemId={shown.appraisal.catalogItem?.id} block />}
             />
           </div>
